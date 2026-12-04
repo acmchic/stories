@@ -1,0 +1,19 @@
+{
+  "name": "story-blog",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "seed": "node scripts/seed.mjs",
+    "seed:covers": "node scripts/seed.mjs --covers",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.7",
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6",
+    "yaml": "^2.9.1"
+  }
+}

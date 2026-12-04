@@ -1,0 +1,122 @@
+---
+// Tabler "vertical" layout: dark sidebar + page header + body. CSS/JS bundled from node_modules.
+import '@tabler/core/dist/css/tabler.min.css';
+import Icon from '../components/Icon.astro';
+
+const { title, pretitle = 'Story CMS' } = Astro.props;
+const here = Astro.url.pathname;
+const nav = [
+  ['/', 'Dashboard', 'home'],
+  ['/stories', 'Truyện', 'book'],
+  ['/stories/new', 'Tạo truyện', 'pencil-plus'],
+  ['/templates', 'Hook & Prompt', 'template'],
+  ['/posts', 'Nhật ký đăng', 'list-check'],
+  ['/settings', 'Cài đặt', 'settings'],
+];
+const active = (h: string) =>
+  h === '/' ? here === '/' : h === '/stories' ? here === '/stories' || /^\/stories\/\d+/.test(here) : here.startsWith(h);
+---
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title} · Story CMS</title>
+  <slot name="head" />
+  <script is:inline>document.documentElement.setAttribute('data-bs-theme', localStorage.getItem('theme') || 'light');</script>
+</head>
+<body>
+  <div class="page">
+    <aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+      <div class="container-fluid">
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" aria-expanded="false" aria-label="Menu">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="navbar-brand navbar-brand-autodark">
+          <a href="/" class="text-reset text-decoration-none d-flex align-items-center gap-2">
+            <span class="avatar avatar-sm bg-red text-white"><Icon name="book" /></span> Story CMS
+          </a>
+        </div>
+        <div class="navbar-nav flex-row d-lg-none">
+          <a href="/logout" class="nav-link px-2" title="Đăng xuất"><Icon name="logout" /></a>
+        </div>
+        <div class="collapse navbar-collapse" id="sidebar-menu">
+          <ul class="navbar-nav pt-lg-3">
+            {nav.map(([h, label, icon]) => (
+              <li class={`nav-item ${active(h) ? 'active' : ''}`}>
+                <a class="nav-link" href={h}>
+                  <span class="nav-link-icon d-md-none d-lg-inline-block"><Icon name={icon} /></span>
+                  <span class="nav-link-title">{label}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </aside>
+
+    <div class="page-wrapper">
+      <div class="page-header d-print-none">
+        <div class="container-xl">
+          <div class="row g-2 align-items-center">
+            <div class="col">
+              <div class="page-pretitle">{pretitle}</div>
+              <h2 class="page-title">{title}</h2>
+            </div>
+            <div class="col-auto ms-auto d-flex gap-2 align-items-center">
+              <slot name="actions" />
+              <button type="button" class="btn btn-icon btn-ghost-secondary" data-theme-toggle title="Sáng / tối">
+                <span class="theme-dark-only"><Icon name="sun" /></span><span class="theme-light-only"><Icon name="moon" /></span>
+              </button>
+              <a href="/logout" class="btn btn-icon btn-ghost-secondary d-none d-lg-inline-flex" title="Đăng xuất"><Icon name="logout" /></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="container-xl">
+          <slot />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import '@tabler/core/dist/js/tabler.min.js';
+
+    const root = document.documentElement;
+    document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
+      const t = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-bs-theme', t);
+      localStorage.setItem('theme', t);
+    });
+
+    // Copy buttons: <button data-copy="#id">
+    document.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]');
+      if (!b) return;
+      const el = document.querySelector<HTMLElement & { value?: string }>(b.dataset.copy!)!;
+      navigator.clipboard.writeText(el.value ?? el.innerText);
+      const html = b.innerHTML;
+      b.classList.add('btn-success');
+      b.textContent = 'Đã copy ✓';
+      setTimeout(() => { b.innerHTML = html; b.classList.remove('btn-success'); }, 1500);
+    });
+
+    // Slow LLM / build forms: disable the button and show a spinner
+    document.addEventListener('submit', (e) => {
+      const b = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+      if (b?.dataset.wait) setTimeout(() => {
+        b.disabled = true;
+        b.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${b.dataset.wait}`;
+      });
+    });
+  </script>
+</body>
+</html>
+<style is:global>
+  [data-theme-toggle] span { display: inline-flex; }
+  [data-bs-theme='dark'] .theme-light-only, [data-bs-theme='light'] .theme-dark-only { display: none; }
+  textarea.font-monospace { font-size: 13px; }
+  .pre-wrap { white-space: pre-wrap; }
+</style>

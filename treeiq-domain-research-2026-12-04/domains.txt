@@ -1,0 +1,36 @@
+TREEIQ — live content verified
+unknown.treeiq.biz
+tactile.treeiq.biz
+treeiq.biz
+novelsite.treeiq.biz
+afterglow.treeiq.biz
+openbeacon.treeiq.biz
+black.treeiq.biz
+breaking.treeiq.biz
+headline.treeiq.biz
+holy.treeiq.biz
+infobrief.treeiq.biz
+pressure.treeiq.biz
+testimony.treeiq.biz
+
+TEASY — linked network; ownership not established
+teasy.live
+dailyus.teasy.live
+vmstoryab.teasy.live
+vmstoryav.teasy.live
+vmstoryaz.teasy.live
+cstoryus.teasy.live
+amy.teasy.live
+recipes.teasy.live
+
+HISTORICAL SHARED ANALYTICS — ownership unverified
+briefix.net
+groundly.biz
+trendary.net
+trendflare.biz
+
+OTHER / INACTIVE
+obscura.treeiq.biz — 404 now; historical redirect to dailyus.teasy.live
+video.treeiq.biz — HTTP 200 but page says website stopped
+biofruit.treeiq.biz — redirects to ncem23.ddns.net; final TLS verification failed
+cdn.treeiq.biz — media asset host

@@ -1,0 +1,42 @@
+---
+import '@tabler/core/dist/css/tabler.min.css';
+import { sessionToken } from '../middleware.ts';
+import { timingSafeEqual, createHash } from 'node:crypto';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const pw = String((await Astro.request.formData()).get('password') ?? '');
+  const h = (s: string) => createHash('sha256').update(s).digest();
+  if (timingSafeEqual(h(pw), h(process.env.ADMIN_PASSWORD ?? ''))) {
+    Astro.cookies.set('cms', sessionToken(), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 });
+    return Astro.redirect('/');
+  }
+  error = 'Sai mật khẩu';
+}
+---
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Đăng nhập · Story CMS</title>
+  <script is:inline>document.documentElement.setAttribute('data-bs-theme', localStorage.getItem('theme') || 'light');</script>
+</head>
+<body class="d-flex flex-column">
+  <div class="page page-center">
+    <div class="container container-tight py-4">
+      <div class="text-center mb-4"><span class="h2">📖 Story CMS</span></div>
+      <form method="post" class="card card-md" autocomplete="off">
+        <div class="card-body">
+          <h2 class="h2 text-center mb-4">Đăng nhập</h2>
+          {error && <div class="alert alert-danger">{error}</div>}
+          <div class="mb-3">
+            <label class="form-label">Mật khẩu admin</label>
+            <input type="password" name="password" class="form-control" autofocus required />
+          </div>
+          <button class="btn btn-primary w-100">Đăng nhập</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

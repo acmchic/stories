@@ -1,0 +1,95 @@
+---
+import '../styles/global.css';
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { SITE } from '../config';
+
+interface Props {
+  title: string;
+  description: string;
+  image?: ImageMetadata;
+  type?: 'website' | 'article';
+  jsonLd?: object[];
+  prev?: string;
+  next?: string;
+  progress?: boolean;
+}
+const { title, description, image, type = 'website', jsonLd = [], prev, next, progress = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const og = image ? await getImage({ src: image, width: 1200, format: 'jpeg', quality: 80 }) : null;
+const ogUrl = og ? new URL(og.src, Astro.site).href : undefined;
+const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {prev && <link rel="prev" href={new URL(prev, Astro.site).href} />}
+    {next && <link rel="next" href={new URL(next, Astro.site).href} />}
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <!-- Open Graph: controls the preview card when a link is shared on Facebook -->
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {ogUrl && <meta property="og:image" content={ogUrl} />}
+    {ogUrl && <meta property="og:image:width" content="1200" />}
+    {ogUrl && <meta property="og:image:height" content="675" />}
+    <meta name="twitter:card" content="summary_large_image" />
+    {SITE.adsenseClient && <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />}
+    {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
+  </head>
+  <body>
+    {progress && <div class="progress" aria-hidden="true"></div>}
+    <header class="site-header">
+      <div class="wrap">
+        <a class="logo" href="/">{SITE.name.split(' ')[0]} <span>{SITE.name.split(' ').slice(1).join(' ')}</span></a>
+        <nav><a href="/#stories">All stories</a></nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>© {new Date().getFullYear()} {SITE.name}. {SITE.tagline}</p>
+        <p><a href="/about/">About</a><a href="/privacy/">Privacy</a><a href="/contact/">Contact</a></p>
+        <p>All stories are fiction. Names and events are invented.</p>
+      </div>
+    </footer>
+    <script is:inline define:vars={{ client: SITE.adsenseClient, slot: SITE.adsenseSlot }}>
+      // Ads load only after the page has rendered, so they never delay text (LCP).
+      // Every slot already has its height reserved in CSS, so ads do not push text (CLS).
+      if (client) {
+        const fill = () => {
+          const s = document.createElement('script');
+          s.async = true;
+          s.crossOrigin = 'anonymous';
+          s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + client;
+          document.head.appendChild(s);
+          document.querySelectorAll('.ad-slot').forEach((el) => {
+            const ins = document.createElement('ins');
+            ins.className = 'adsbygoogle';
+            ins.style.display = 'block';
+            ins.dataset.adClient = client;
+            if (slot) ins.dataset.adSlot = slot;
+            ins.dataset.adFormat = 'auto';
+            ins.dataset.fullWidthResponsive = 'true';
+            el.appendChild(ins);
+            (window.adsbygoogle = window.adsbygoogle || []).push({});
+          });
+        };
+        if (document.readyState === 'complete') setTimeout(fill, 300);
+        else addEventListener('load', () => setTimeout(fill, 300));
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+---
+import { Image } from 'astro:assets';
+import type { Story } from '../lib/stories';
+import { partUrl } from '../lib/stories';
+interface Props { story: Story; eager?: boolean; compact?: boolean; heading?: 'h2' | 'h3' }
+const { story, eager = false, compact = false, heading = 'h2' } = Astro.props;
+const H = heading;
+---
+<li class="card">
+  <a href={partUrl(story.id, 1)}>
+    <Image
+      src={story.data.cover}
+      alt={story.data.title}
+      widths={compact ? [240, 360] : [400, 680, 900]}
+      sizes={compact ? '120px' : '(min-width: 720px) 330px, 100vw'}
+      loading={eager ? 'eager' : 'lazy'}
+      fetchpriority={eager ? 'high' : 'auto'}
+      format="webp"
+      quality={70}
+    />
+    <div class="card-body">
+      <span class="tag">{story.data.genre} · {story.data.parts} parts</span>
+      <H>{story.data.title}</H>
+      {!compact && <p>{story.data.description}</p>}
+    </div>
+  </a>
+</li>

@@ -1,0 +1,19 @@
+Tôi muốn làm 1 câu chuyện: 8 chương, mỗi chương dài không quá 3000 từ. Bịa chuyện từ bức ảnh hoặc nội dung truyện nếu có,
+thật giật gân, drama, phong cách Mỹ, bằng tiếng ANH (Mỹ)
+
+==== Ảnh Poster ======
+Tạo ảnh Poster cho tôi, sửa mặt và trang phục nhân vật khác nhân vật cũ, form người Mỹ
+
+======= HOOK ============
+Giờ tạo ra 3 câu hook mang tính tò mò, giật gân và giấu kết quả, bằng tiếng anh (mỹ)
+
+
+====== Prompt Video ======
+Trước tiên tạo 3 cái ảnh tham chiếu - mỗi ảnh là nhân vật khác nhau để chia làm 3 bộ video. Ảnh 1 thì nhân vật
+giống poster, các ảnh sau thì đổi gương mặt nhân vật, trang phục đi. Trong mỗi cái ảnh chứa ít nhất 5 ảnh con (đều nằm trong 1 ảnh)
+sắp xếp theo thứ tự câu chuyện ở chương 1 phải chọn đoạn giật gân nhất, gay cấn và hành động nhất.Các ảnh tham chiếu nên có đầy đủ
+các vật thể cần trong video sẽ gen, đặt đúng thứ tự, nếu có thay đổi gì thì ảnh cũng phải thay đổi theo.  Sau đó tạo 3 prompt dựa trên
+chương 1 bắt đầu của câu chuyện vừa tạo để tôi gửi lên seedance 2.0 / 15s / 480p / 9:16 với nội dung câu chuyện trên. nhằm làm 3 video,
+hãy lấy đoạn nào cao trào thậm chí bịa ra thêm những cảnh hành động nặng tay chân hoặc công cụ để tăng tính hành động. Prompt cần bám sát
+các chi tiết và ảnh tham chiếu để vật thể không ảo, hoặc không đồng nhất trạng thái. Áp dụng tổng không quá 4 shot để tránh sai xót về
+vật thể, ngữ cảnh vật thể. Sử dụng nhạc hành động

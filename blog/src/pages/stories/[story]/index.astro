@@ -1,0 +1,36 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../../../layouts/Base.astro';
+import { getStories, getParts, partUrl, readMinutes } from '../../../lib/stories';
+import { SITE } from '../../../config';
+
+export async function getStaticPaths() {
+  const stories = await getStories();
+  return Promise.all(stories.map(async (story) => ({ params: { story: story.id }, props: { story, parts: await getParts(story.id) } })));
+}
+const { story, parts } = Astro.props;
+const totalWords = parts.reduce((s, p) => s + p.data.words, 0);
+const jsonLd = [{
+  '@context': 'https://schema.org',
+  '@type': 'CreativeWorkSeries',
+  name: story.data.title,
+  description: story.data.description,
+  genre: story.data.genre,
+  author: { '@type': 'Organization', name: SITE.name },
+  hasPart: parts.map((p) => ({ '@type': 'Article', headline: `Part ${p.data.part}: ${p.data.title}`, url: new URL(partUrl(story.id, p.data.part), Astro.site).href })),
+}];
+---
+<Base title={story.data.title} description={story.data.description} image={story.data.cover} jsonLd={jsonLd}>
+  <p class="kicker">{story.data.genre}</p>
+  <h1>{story.data.title}</h1>
+  <p class="meta">{parts.length} parts · {readMinutes(totalWords)} min total</p>
+  <div class="cover">
+    <Image src={story.data.cover} alt={story.data.title} widths={[400, 680, 1000]} sizes="(min-width: 720px) 644px, 100vw" loading="eager" fetchpriority="high" format="webp" quality={70} />
+  </div>
+  <p class="prose">{story.data.description}</p>
+  <div class="pager"><a class="btn btn-primary" href={partUrl(story.id, 1)}>Start reading Part 1 →</a></div>
+  <h2 class="section-title">All parts</h2>
+  <ol class="part-list">
+    {parts.map((p) => <li><a href={partUrl(story.id, p.data.part)}><b>Part {p.data.part}</b><span>{p.data.title}</span></a></li>)}
+  </ol>
+</Base>

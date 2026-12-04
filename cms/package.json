@@ -1,0 +1,17 @@
+{
+  "name": "story-cms",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "HOST=0.0.0.0 PORT=4400 node dist/server/entry.mjs",
+    "test": "node --test src/lib/*.test.ts"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.15",
+    "@tabler/core": "^1.8.0",
+    "astro": "^7.4.14"
+  }
+}

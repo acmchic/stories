@@ -1,0 +1,55 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import { all, one, run } from '../../lib/db.ts';
+
+const t = one('SELECT * FROM templates WHERE id = ?', Number(Astro.params.id));
+if (!t) return Astro.redirect('/templates');
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const body = String(f.get('body') ?? '').trim();
+  if (body && body !== t.body) {
+    const v = one('SELECT MAX(version) v FROM templates WHERE kind = ? AND name = ?', t.kind, t.name).v + 1;
+    const r = run('INSERT INTO templates (kind, name, version, body, note) VALUES (?, ?, ?, ?, ?)', t.kind, t.name, v, body, String(f.get('note') ?? ''));
+    return Astro.redirect(`/templates/${r.lastInsertRowid}`);
+  }
+  return Astro.redirect(`/templates/${t.id}`);
+}
+const versions = all(`
+  SELECT t.id, t.version, t.note, t.created_at, COUNT(s.id) stories
+  FROM templates t LEFT JOIN stories s ON s.template_id = t.id
+  WHERE t.kind = ? AND t.name = ? GROUP BY t.id ORDER BY t.version DESC`, t.kind, t.name);
+---
+<Layout title={t.name} pretitle={`Prompt mẫu · ${t.kind}`}>
+  <a slot="actions" href="/templates" class="btn"><Icon name="arrow-left" /> Thư viện</a>
+  <div class="row row-cards">
+    <div class="col-lg-8">
+      <form method="post" class="card">
+        <div class="card-header">
+          <h3 class="card-title">Nội dung</h3>
+          <div class="card-actions"><span class="badge bg-blue-lt">v{t.version}</span></div>
+        </div>
+        <div class="card-body">
+          <textarea name="body" rows="24" class="form-control font-monospace">{t.body}</textarea>
+          <label class="form-label mt-3">Ghi chú thay đổi</label>
+          <input name="note" class="form-control" placeholder="vd: hook ngắn hơn, thêm twist" />
+        </div>
+        <div class="card-footer text-end"><button class="btn btn-primary"><Icon name="check" /> Lưu version mới</button></div>
+      </form>
+    </div>
+    <div class="col-lg-4">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="history" /> Lịch sử version</h3></div>
+        <div class="list-group list-group-flush">
+          {versions.map((v) => (
+            <a href={`/templates/${v.id}`} class={`list-group-item list-group-item-action ${v.id === t.id ? 'active' : ''}`}>
+              <div class="d-flex justify-content-between"><b>v{v.version}</b><span class="badge bg-secondary-lt">{v.stories} truyện</span></div>
+              <div class="small text-secondary">{v.note || '—'} · {v.created_at}</div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

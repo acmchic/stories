@@ -1,0 +1,105 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { all, one } from '../lib/db.ts';
+
+const totals = one(`SELECT (SELECT COUNT(*) FROM stories) stories, COUNT(*) posts, COALESCE(SUM(views),0) views, COUNT(DISTINCT page) pages FROM posts`);
+const stories = all(`
+  SELECT s.id, s.title, s.genre, s.exported_at, s.created_at, COUNT(p.id) posts, COALESCE(SUM(p.views),0) views
+  FROM stories s LEFT JOIN posts p ON p.story_id = s.id
+  GROUP BY s.id ORDER BY s.id DESC LIMIT 10`);
+const hooks = all(`SELECT hook, COUNT(*) posts, CAST(AVG(views) AS INT) avg FROM posts WHERE hook != '' GROUP BY hook ORDER BY avg DESC LIMIT 8`);
+const pages = all(`SELECT page, COUNT(*) posts, SUM(views) views FROM posts GROUP BY page ORDER BY views DESC LIMIT 8`);
+const n = (x: number) => Number(x || 0).toLocaleString('en-US');
+const stats = [
+  ['Truyện', totals.stories, 'book', 'bg-primary'],
+  ['Reel đã đăng', totals.posts, 'video', 'bg-green'],
+  ['Page', totals.pages, 'users', 'bg-orange'],
+  ['Tổng view', totals.views, 'eye', 'bg-red'],
+];
+---
+<Layout title="Dashboard" pretitle="Tổng quan">
+  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Tạo truyện</a>
+
+  <div class="row row-cards mb-3">
+    {stats.map(([label, value, icon, bg]) => (
+      <div class="col-sm-6 col-lg-3">
+        <div class="card card-sm">
+          <div class="card-body">
+            <div class="row align-items-center">
+              <div class="col-auto"><span class={`${bg} text-white avatar`}><Icon name={icon} /></span></div>
+              <div class="col">
+                <div class="h2 mb-0">{n(value)}</div>
+                <div class="text-secondary">{label}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <div class="row row-cards">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Truyện mới nhất</h3>
+          <div class="card-actions"><a href="/stories">Xem tất cả</a></div>
+        </div>
+        {stories.length ? (
+          <div class="table-responsive">
+            <table class="table table-vcenter card-table">
+              <thead><tr><th>Truyện</th><th>Thể loại</th><th>Blog</th><th class="text-end">Reel</th><th class="text-end">View</th></tr></thead>
+              <tbody>
+                {stories.map((s) => (
+                  <tr>
+                    <td><a href={`/stories/${s.id}`} class="fw-medium">{s.title}</a><div class="text-secondary small">{s.created_at.slice(0, 10)}</div></td>
+                    <td class="text-secondary">{s.genre}</td>
+                    <td>{s.exported_at ? <span class="badge bg-green-lt">Đã xuất</span> : <span class="badge bg-secondary-lt">Nháp</span>}</td>
+                    <td class="text-end">{s.posts}</td>
+                    <td class="text-end fw-medium">{n(s.views)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div class="empty">
+            <div class="empty-icon"><Icon name="book" /></div>
+            <p class="empty-title">Chưa có truyện</p>
+            <div class="empty-action"><a href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Tạo truyện đầu tiên</a></div>
+          </div>
+        )}
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Hook hiệu quả nhất</h3><div class="card-actions text-secondary small">view trung bình</div></div>
+        <div class="table-responsive">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Hook</th><th class="text-end">Reel</th><th class="text-end">TB view</th></tr></thead>
+            <tbody>
+              {hooks.map((h) => <tr><td>{h.hook}</td><td class="text-end">{h.posts}</td><td class="text-end fw-medium">{n(h.avg)}</td></tr>)}
+              {!hooks.length && <tr><td colspan="3" class="text-secondary">Chưa có dữ liệu</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Top page</h3></div>
+        <div class="table-responsive">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Page</th><th class="text-end">Reel</th><th class="text-end">View</th></tr></thead>
+            <tbody>
+              {pages.map((p) => <tr><td><a href={`/posts?page=${encodeURIComponent(p.page)}`}>{p.page}</a></td><td class="text-end">{p.posts}</td><td class="text-end fw-medium">{n(p.views)}</td></tr>)}
+              {!pages.length && <tr><td colspan="3" class="text-secondary">Chưa có dữ liệu</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

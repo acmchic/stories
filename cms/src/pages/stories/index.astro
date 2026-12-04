@@ -1,0 +1,42 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import { all } from '../../lib/db.ts';
+
+const q = Astro.url.searchParams.get('q')?.trim() ?? '';
+const stories = all(`
+  SELECT s.id, s.slug, s.title, s.genre, s.exported_at, s.created_at, COUNT(p.id) posts, COALESCE(SUM(p.views),0) views
+  FROM stories s LEFT JOIN posts p ON p.story_id = s.id
+  ${q ? 'WHERE s.title LIKE ? OR s.genre LIKE ?' : ''}
+  GROUP BY s.id ORDER BY s.id DESC LIMIT 500`, ...(q ? [`%${q}%`, `%${q}%`] : []));
+const n = (x: number) => Number(x || 0).toLocaleString('en-US');
+---
+<Layout title="Truyện" pretitle="Quản lý">
+  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Tạo truyện</a>
+  <div class="card">
+    <div class="card-header">
+      <form class="input-icon w-100" style="max-width:360px">
+        <span class="input-icon-addon"><Icon name="search" /></span>
+        <input name="q" value={q} class="form-control" placeholder="Tìm theo tên hoặc thể loại…" />
+      </form>
+      <div class="card-actions text-secondary">{stories.length} truyện</div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table table-hover">
+        <thead><tr><th>Truyện</th><th>Thể loại</th><th>Blog</th><th class="text-end">Reel</th><th class="text-end">View</th></tr></thead>
+        <tbody>
+          {stories.map((s) => (
+            <tr>
+              <td><a href={`/stories/${s.id}`} class="fw-medium">{s.title}</a><div class="text-secondary small">{s.slug} · {s.created_at.slice(0, 10)}</div></td>
+              <td class="text-secondary">{s.genre}</td>
+              <td>{s.exported_at ? <span class="badge bg-green-lt">Đã xuất</span> : <span class="badge bg-secondary-lt">Nháp</span>}</td>
+              <td class="text-end">{s.posts}</td>
+              <td class="text-end fw-medium">{n(s.views)}</td>
+            </tr>
+          ))}
+          {!stories.length && <tr><td colspan="5" class="text-secondary">Không có truyện nào.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</Layout>

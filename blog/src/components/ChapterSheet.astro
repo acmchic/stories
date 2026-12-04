@@ -1,0 +1,175 @@
+---
+// Chapters drawer: pill button + floating button open a native <dialog>.
+// Phone: bottom sheet (swipe down to close). Desktop: centered card. No dependencies.
+import { partUrl, readMinutes } from '../lib/stories';
+
+const { story, parts, current } = Astro.props;
+const total = parts.length;
+const icon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>';
+---
+<button type="button" class="ch-pill" data-open-chapters aria-haspopup="dialog">
+  <Fragment set:html={icon} /> Chapters ({current}/{total})
+</button>
+<button type="button" class="ch-fab" data-open-chapters aria-haspopup="dialog" aria-label="All chapters" tabindex="-1">
+  <Fragment set:html={icon} /><span>{current}/{total}</span>
+</button>
+
+<dialog class="sheet" id="chapters" aria-labelledby="chapters-title" data-story={story.id} data-current={current}>
+  <div class="sheet-drag">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div>
+        <p class="sheet-kicker">Part {current} of {total}</p>
+        <h2 id="chapters-title">{story.data.title}</h2>
+      </div>
+      <button type="button" class="sheet-close" data-close-chapters aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+  </div>
+  <ol class="sheet-list">
+    {parts.map((p) => {
+      const n = p.data.part;
+      return (
+        <li>
+          <a href={partUrl(story.id, n)} data-part={n} class={n === current ? 'current' : ''} aria-current={n === current ? 'page' : undefined}>
+            <span class="num">{n}</span>
+            <span class="txt">
+              <span class="t">{p.data.title}</span>
+              <span class="m">{n === current ? 'Reading now' : `${readMinutes(p.data.words)} min read`}</span>
+            </span>
+            <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Read"><path d="M5 12l5 5L20 7"/></svg>
+          </a>
+        </li>
+      );
+    })}
+  </ol>
+</dialog>
+
+<script is:inline>
+  (() => {
+    const d = document.getElementById('chapters'), root = document.documentElement;
+    // Read marks (localStorage may be blocked in in-app browsers)
+    try {
+      const k = 'read:' + d.dataset.story, read = new Set(JSON.parse(localStorage.getItem(k) || '[]'));
+      read.add(+d.dataset.current);
+      localStorage.setItem(k, JSON.stringify([...read]));
+      d.querySelectorAll('[data-part]').forEach((a) => read.has(+a.dataset.part) && !a.classList.contains('current') && a.classList.add('read'));
+    } catch {}
+    const open = () => { root.classList.add('sheet-lock'); d.showModal(); d.querySelector('.current')?.scrollIntoView({ block: 'center' }); };
+    document.querySelectorAll('[data-open-chapters]').forEach((b) => b.addEventListener('click', open));
+    d.addEventListener('close', () => root.classList.remove('sheet-lock'));
+    d.querySelector('[data-close-chapters]').addEventListener('click', () => d.close());
+    d.addEventListener('click', (e) => e.target === d && d.close());
+    // Floating button appears once the inline pill scrolls out of view
+    const fab = document.querySelector('.ch-fab');
+    new IntersectionObserver(([e]) => fab.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0))
+      .observe(document.querySelector('.ch-pill'));
+    // Swipe down to close (phone sheet only)
+    let y0 = 0, dy = 0, t0 = 0, drag = false;
+    const list = d.querySelector('.sheet-list');
+    d.addEventListener('pointerdown', (e) => {
+      if (innerWidth >= 720 || e.target.closest('.sheet-close') || (e.target.closest('.sheet-list') && list.scrollTop > 0)) return;
+      drag = true; y0 = e.clientY; t0 = Date.now(); dy = 0;
+    });
+    addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      dy = Math.max(0, e.clientY - y0);
+      if (dy > 4) { d.style.transition = 'none'; d.style.transform = `translateY(${dy}px)`; }
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = false; d.style.transition = ''; d.style.transform = '';
+      if (dy > 100 || dy / (Date.now() - t0) > 0.6) d.close();
+    };
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  })();
+</script>
+
+<style is:global>
+  html.sheet-lock { overflow: hidden; scrollbar-gutter: stable; }
+
+  .ch-pill {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; margin: 0 0 18px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text);
+    font: 600 .9rem/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+    transition: background .2s, transform .15s;
+  }
+  .ch-pill:hover { background: var(--chip); }
+  .ch-pill:active, .ch-fab:active { transform: scale(.96); }
+
+  .ch-fab {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20;
+    display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 16px;
+    border: 0; border-radius: 999px; background: var(--text); color: var(--surface);
+    font: 700 .85rem/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 6px 20px rgb(0 0 0 / .22);
+    opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none;
+    transition: opacity .25s, transform .3s cubic-bezier(.32, .72, 0, 1);
+  }
+  .ch-fab.on { opacity: 1; transform: none; pointer-events: auto; }
+
+  .sheet {
+    --ease: cubic-bezier(.32, .72, 0, 1);
+    position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none;
+    max-height: 80vh; max-height: 80dvh; padding: 0; border: 0;
+    border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text);
+    box-shadow: 0 -10px 40px rgb(0 0 0 / .18);
+    display: flex; flex-direction: column; overflow: hidden;
+    transform: translateY(100%);
+    transition: transform .3s var(--ease), overlay .3s allow-discrete, display .3s allow-discrete;
+  }
+  .sheet:not([open]) { display: none; }
+  .sheet[open] { transform: translateY(0); }
+  @starting-style { .sheet[open] { transform: translateY(100%); } }
+
+  .sheet::backdrop {
+    background: rgb(0 0 0 / 0); backdrop-filter: blur(0);
+    transition: background .3s, backdrop-filter .3s, overlay .3s allow-discrete, display .3s allow-discrete;
+  }
+  .sheet[open]::backdrop { background: rgb(0 0 0 / .4); backdrop-filter: blur(3px); }
+  @starting-style { .sheet[open]::backdrop { background: rgb(0 0 0 / 0); backdrop-filter: blur(0); } }
+
+  .sheet-drag { flex: none; touch-action: none; cursor: grab; }
+  .sheet-grip { width: 40px; height: 5px; border-radius: 99px; background: #d4d4d4; margin: 10px auto 0; }
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 20px 14px; border-bottom: 1px solid var(--line); }
+  .sheet-kicker { margin: 0 0 4px; font: 700 .72rem/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .sheet-head h2 { margin: 0; font: 700 1.2rem/1.3 Georgia, serif; }
+  .sheet-close {
+    flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -6px 0 0; border: 0; border-radius: 50%;
+    background: var(--chip); color: var(--text); cursor: pointer; transition: transform .15s;
+  }
+  .sheet-close:active { transform: scale(.92); }
+
+  .sheet-list { list-style: none; margin: 0; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .sheet-list a { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 12px 10px; border-radius: 14px; text-decoration: none; color: inherit; transition: background .2s; }
+  .sheet-list a:hover { background: var(--chip); }
+  .sheet-list .num { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--chip); font: 700 .95rem/1 system-ui, sans-serif; }
+  .sheet-list .txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+  .sheet-list .t { font: 600 1.02rem/1.3 Georgia, serif; }
+  .sheet-list .m { font: 500 .8rem/1 system-ui, sans-serif; color: var(--muted); }
+  .sheet-list .ico { flex: none; color: #2e7d4f; display: none; }
+  .sheet-list .read .ico { display: block; }
+  .sheet-list .read .t { color: var(--muted); }
+  .sheet-list .current { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .sheet-list .current .num { background: var(--accent); color: var(--accent-text); }
+  .sheet-list .current .m { color: var(--accent); font-weight: 700; }
+
+  @media (min-width: 720px) {
+    .sheet {
+      inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); max-height: min(640px, 80vh);
+      border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / .22);
+      opacity: 0; transform: translateY(12px) scale(.97);
+      transition: transform .3s var(--ease), opacity .25s, overlay .3s allow-discrete, display .3s allow-discrete;
+    }
+    .sheet[open] { opacity: 1; transform: none; }
+    @starting-style { .sheet[open] { opacity: 0; transform: translateY(12px) scale(.97); } }
+    .sheet-grip { display: none; }
+    .sheet-drag { cursor: default; }
+    .sheet-head { padding-top: 18px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet, .sheet::backdrop, .ch-fab { transition-duration: .01ms !important; }
+  }
+</style>

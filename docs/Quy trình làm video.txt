@@ -1,0 +1,52 @@
+b1: Tìm bài trên Facebook , lấy bài nhiều lượt xem, bấm vào link bài viết, copy chapter 1 rồi cho vào chat GPT tạo câu truyện mới theo prompt sau
+
+{{Nôi dung chapter 1}}
+This is a reference story, create new content based on the plot of this one! Do not copy, we are creating a similar story to make money from Google Adsense on the website. All content must comply with Google Adsense's terms!, 3-chapter dramatic work—with each chapter spanning 3000 words—featuring compelling English-style storytelling, intense conflict, a high-stakes revenge plot, gripping legal drama, shocking neighborhood revelations, and a profound, satisfying conclusion. Include a dramatic, viral-worthy title perfect for posting on Meta. write here , i don't need pdf
+
+- Lấy cả ảnh, nếu không có ảnh thì cắt từ video ra.
+- Copy toàn bộ câu truyện đã gen -> đẩy sang blog -> lấy link để lát đưa vào comment
+- Nhớ copy link của part 1 để comment
+
+==> Phần mềm GMAN
+Làm phần bài đăng thủ công thành 1 tab riêng, Tab này sẽ có chỗ input cái description, Sau đó xử lý lấy nội dung chapter 1 + prompt tôi gửi ở trên. CHo cấu hình model / effort luôn.  mặc định cx/gpt6.2-1m / medium
+Lúc này phần mềm sẽ nhận được cả 3 chapter và chúng ta có chapter 1 mới. Chuyển sang bước 2, tạo hook
+
+B2 :  Tạo hook copy chap 1 + prompt có sẵn 
+{{Nôi dung chapter 1}}
+"Based on the story above, create 3 one-sentence hooks in a SHOCKING, DRAMATIC, Facebook style, designed to compel viewers to click "See more." Adjust the tone for viral pages in the US/UK, using English.
+
+And
+
+Based on the story above, write 3 concise paragraphs summarizing the content. The characters and plot should remain the same, but only the grammar and wording should be changed. The paragraphs should be 500 to 1000 words in English. The content and wording should be engaging and captivating, making it easy to go viral and attract many readers on Facebook. The sentence structure should be clear, easy to read, and optimized for virality on Facebook.
+
+Combine one hook and one paragraph together."
+Kết quả AI trả về 3 Version, dùng để đăng tiêu đề Facebook 
+
+=> Phần mềm xử lý tự động chỗ này (worker làm - admin chỉ nhận kết quả này để xem thôi). Ở cái form lúc input cái chapter 1 mẫu thì cho cấu hình model / effort ở cái bước hook này luôn
+Sau khi có kết quả, lưu lại và chuyển sang bước 3
+
+B3 : Tạo prompt để làm video
+Copy chap 1 + prompt có sẵn 
+
+{{Nôi dung chapter 1}}
+[FORMAT] Vertical 9:16, 15 s, 4 hard-cut shots, total 15s. No reference photo: the setting follows the story.
+[STYLE] Photorealistic American cinematic drama, streaming-series look. 35mm/50mm lens, shallow depth of field, subtle handheld, fine film grain. Low warm desk-lamp light in a dark mahogany study, cold hallway light under the door, one deep-red accent. Controlled tension and sharp micro-expressions. Final beat unresolved.
+[CONTINUITY] ALESSANDRO: tailored black suit, loosened tie, cradling baby MIA against his shoulder. ELENA: plain cotton apron over a gray dress, hair pinned back, knuckles white on the apron. MIA: baby, hazel eyes. VINCENT: a voice behind the door only. LEO: a voice on the intercom only. Setting: a mahogany study, heavy mahogany door, desk with an intercom console. Nobody else on screen.
+[SHOT 1 · 0.0–3.8 s · macro → close-up · who & situation] 0.0–0.7 macro: ELENA's white-knuckled fingers twisting her cotton apron. Hard cut, close-up of ELENA's face, frightened and pinned against the doorframe. VINCENT's muffled voice through the door at 0.8: "Open it, Alessandro!"
+[SHOT 2 · 3.8–7.5 s · medium wide · conflict] ALESSANDRO, MIA cradled at his shoulder, does not flinch. ELENA, choking: "He said you'd throw her away." The door shudders again.
+[SHOT 3 · 7.5–11.2 s · medium wide → close-up · twist] ALESSANDRO looks at MIA, then at ELENA. ALESSANDRO, whispering: "Lorenzo's daughter?" MIA nestles into his lapel without fear. His face settles into cold clarity. Silent.
+[SHOT 4 · 11.2–15.0 s · medium wide → macro · cliffhanger] ALESSANDRO steadies ELENA's elbow. ALESSANDRO: "Then we show Vincent his negotiation." An elevator chime sounds. LEO's intercom voice: "Foyer is ready, sir." 14.4–15.0 macro: ELENA's fingers loosening on her apron. Cut at 15.0 s, unresolved.
+[AUDIO] Heavy knocking on mahogany, a muffled voice, an intercom click, an elevator chime, sparse low piano and strings. Dialogue exactly as written.
+[AVOID] No subtitles, no on-screen text or end card, no readable text on any object, no logos, no watermarks, no cartoonish expressions, no morphing faces, no extra people beyond the named characters, no gunfire, no graphic injury.   
+
+==> Có kết quả, lấy prompt chính xác từ AI trả về, nhưng từ lúc mà điền cái chapter mẫu, thì phải có phần cấu hình số giây, khung hình, seedance mấy, tỷ lệ 16:9 hay 9:16, mặc định 9:16
+Trong prompt này phải có thêm phần tự tính kịch bản nếu số giây lớn hơn 15, cần bạn tính toán kỹ với skill đang có
+
+
+- AI sẽ trả kết quả, lấy từ đoạn Location để ra prompt video. đưa vào capcut + ảnh tham chiếu từ ban đầu để tạo video
+- có video + link blog + hook thì hẹn giờ đăng page
+
+Tiêu chí đăng bài lên page: 1 page không được đăng 2 lần video đó, 1 biến thể ra 3 video thì cũng không được đăng chung 1 page. cần đăng 3 page khác nhau. nếu video trên 1000 view thì được upload lại video đó, còn trên 1m view thì upload lại
+
+
+

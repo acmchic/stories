@@ -1,0 +1,16 @@
+---
+import Base from '../layouts/Base.astro';
+import StoryCard from '../components/StoryCard.astro';
+import { getStories } from '../lib/stories';
+import { SITE } from '../config';
+const stories = await getStories();
+---
+<Base title={SITE.name} description={SITE.tagline} image={stories[0]?.data.cover}>
+  <section class="hero">
+    <h1>Stories you can't stop reading.</h1>
+    <p>{SITE.tagline}</p>
+  </section>
+  <ul class="cards" id="stories">
+    {stories.map((s, i) => <StoryCard story={s} eager={i === 0} />)}
+  </ul>
+</Base>

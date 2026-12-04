@@ -1,0 +1,148 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { setSetting, getSetting } from '../lib/db.ts';
+import { blogEnv, blogUrl } from '../lib/blog.ts';
+import { STEPS, PROVIDERS, providerOf, llmConfig, listModels, chat, DEFAULT_MAX_TOKENS } from '../lib/llm.ts';
+
+const ALL = ['default', ...STEPS];
+let ok = '';
+const tests: Record<string, { ok: boolean; msg: string }> = {};
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  for (const s of ALL) {
+    setSetting(`llm.${s}.base_url`, String(f.get(`${s}.base_url`) ?? '').trim());
+    setSetting(`llm.${s}.model`, String(f.get(`${s}.model`) ?? '').trim());
+    setSetting(`llm.${s}.effort`, String(f.get(`${s}.effort`) ?? ''));
+    setSetting(`llm.${s}.max_tokens`, String(Number(f.get(`${s}.max_tokens`)) || ''));
+    const key = String(f.get(`${s}.api_key`) ?? '').trim();
+    if (key === '-') setSetting(`llm.${s}.api_key`, '');
+    else if (key) setSetting(`llm.${s}.api_key`, key); // blank = keep current
+  }
+  const test = String(f.get('test') ?? '');
+  if (ALL.includes(test)) {
+    const t0 = Date.now();
+    try {
+      const out = await chat(test, 'Reply with OK', { maxTokens: 200 });
+      tests[test] = { ok: true, msg: `Kết nối OK (${((Date.now() - t0) / 1000).toFixed(1)}s) · model trả lời: “${out.slice(0, 40)}”` };
+    } catch (e: any) {
+      tests[test] = { ok: false, msg: String(e.message).replaceAll(llmConfig(test).api_key || '\u0000', '•••') };
+    }
+  } else ok = 'Đã lưu.';
+}
+
+// Model suggestions: provider presets + live list from GET /models (when a key is saved)
+const models: Record<string, string[]> = {};
+await Promise.all(ALL.map(async (s) => {
+  const preset = providerOf(llmConfig(s).base_url)?.models ?? [];
+  let live: string[] = [];
+  if (llmConfig(s).api_key) try { live = await listModels(s); } catch {}
+  models[s] = [...new Set([...preset, ...live])];
+}));
+
+const custom = STEPS.some((s) => getSetting(`llm.${s}.base_url`));
+const steps: Record<string, [string, string, string]> = {
+  default: ['Kết nối AI chung', 'settings', 'Dùng cho mọi bước (truyện, hook, ảnh, video). Chỉ cần 1 key.'],
+  story: ['Viết truyện', 'book', 'Cần model viết văn hay nhất. Gợi ý: Claude Opus / Sonnet.'],
+  hooks: ['Hook + tóm tắt', 'sparkles', '3 hook + 3 tóm tắt 500–1000 từ.'],
+  images: ['Prompt ảnh (poster + tham chiếu)', 'eye', 'Base URL trống = dùng nhà cung cấp chung.'],
+  video: ['Prompt video', 'video', 'Cần trả JSON chuẩn; model lớn ít lỗi hơn.'],
+};
+---
+<Layout title="Cài đặt" pretitle="LLM">
+  {ok && <div class="alert alert-success">{ok}</div>}
+  <div class="alert alert-info">
+    Chọn 1 nhà cung cấp, dán API key, bấm <b>Lưu & Test kết nối</b> — mọi bước dùng chung. Key chỉ lưu trong database trên máy này và không bao giờ hiện lại.
+  </div>
+  <form method="post">
+    <input type="checkbox" id="adv" class="d-none" checked={custom} />
+    <div class="row row-cards">
+      {ALL.map((s) => {
+        const c = llmConfig(s);
+        const prov = providerOf(c.base_url)?.id ?? (c.base_url ? 'custom' : '');
+        return (
+          <div class={`col-12 ${s === 'default' ? '' : 'step-card'}`}>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title d-flex align-items-center gap-2"><Icon name={steps[s][1]} class="text-primary" /> {steps[s][0]}</h3>
+                  <div class="text-secondary small">{steps[s][2]}</div>
+                </div>
+                <div class="card-actions">
+                  {s !== 'default' && !getSetting(`llm.${s}.base_url`) ? <span class="badge bg-secondary-lt">dùng chung</span> : c.api_key ? <span class="badge bg-green-lt">đã có key</span> : <span class="badge bg-yellow-lt">chưa có key</span>}
+                </div>
+              </div>
+              <div class="card-body">
+                {tests[s] && <div class={`alert ${tests[s].ok ? 'alert-success' : 'alert-danger'} pre-wrap`}>{tests[s].msg}</div>}
+                <div class="row g-3">
+                  <div class="col-md-3"><label class="form-label">Nhà cung cấp</label>
+                    <select class="form-select" data-provider={s}>
+                      <option value="" selected={!prov}>— Chọn —</option>
+                      {PROVIDERS.map((p) => <option value={p.id} data-url={p.url} data-models={p.models.join(',')} selected={prov === p.id}>{p.name}</option>)}
+                      <option value="custom" selected={prov === 'custom'}>Khác (9router, …)</option>
+                    </select></div>
+                  <div class="col-md-4"><label class="form-label">Base URL</label>
+                    <input name={`${s}.base_url`} id={`${s}-url`} class="form-control" value={getSetting(`llm.${s}.base_url`)} placeholder="https://…/v1" /></div>
+                  <div class="col-md-2"><label class="form-label">Model</label>
+                    <input name={`${s}.model`} id={`${s}-model`} list={`${s}-models`} class="form-control" value={getSetting(`llm.${s}.model`)} placeholder="chọn hoặc gõ" />
+                    <datalist id={`${s}-models`}>{models[s].map((x) => <option value={x} />)}</datalist></div>
+                  <div class="col-md-3"><label class="form-label">API key</label>
+                    <input name={`${s}.api_key`} type="password" autocomplete="off" class="form-control" placeholder={c.api_key ? '•••••• (trống = giữ, "-" = xóa)' : 'dán key vào đây'} /></div>
+                  <div class="col-md-3"><label class="form-label">Effort <span class="form-label-description">model suy luận</span></label>
+                    <select name={`${s}.effort`} class="form-select">
+                      {[['', 'Mặc định'], ['low', 'low'], ['medium', 'medium'], ['high', 'high']].map(([val, l]) => <option value={val} selected={getSetting(`llm.${s}.effort`) === val}>{l}</option>)}
+                    </select></div>
+                  <div class="col-md-3"><label class="form-label">Max tokens trả về</label>
+                    <input name={`${s}.max_tokens`} type="number" min="200" step="1000" class="form-control" value={getSetting(`llm.${s}.max_tokens`)} placeholder={String(DEFAULT_MAX_TOKENS[s])} /></div>
+                </div>
+              </div>
+              <div class="card-footer d-flex justify-content-end">
+                <button name="test" value={s} class="btn" data-wait="Đang test…"><Icon name="check" /> Lưu & Test kết nối</button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+    <label for="adv" class="btn btn-ghost-secondary mt-3" id="adv-btn">Nâng cao: tuỳ chỉnh từng bước</label>
+    <div class="card mt-3">
+      <div class="card-header"><h3 class="card-title">Blog</h3></div>
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-2">
+          <span class={`badge ${blogEnv() === 'live' ? 'bg-red' : 'bg-blue-lt'}`}>{blogEnv()}</span>
+          <a href={blogUrl()} target="_blank" rel="noopener">{blogUrl()}</a>
+        </div>
+        <div class="form-hint mt-2">Sửa trong <code>cms/.env</code>: <code>BLOG_ENV</code> (dev | live), <code>BLOG_URL_DEV</code>, <code>BLOG_URL_LIVE</code>, <code>BLOG_DEPLOY_CMD</code>, rồi khởi động lại CMS.</div>
+      </div>
+    </div>
+    <div class="mt-3 text-end"><button class="btn btn-primary"><Icon name="check" /> Lưu tất cả</button></div>
+  </form>
+
+  <div class="card mt-3">
+    <div class="card-header"><h3 class="card-title">Lấy API key ở đâu</h3></div>
+    <div class="list-group list-group-flush">
+      <a class="list-group-item list-group-item-action" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Claude: console.anthropic.com › API Keys <Icon name="external" /></a>
+      <a class="list-group-item list-group-item-action" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">ChatGPT: platform.openai.com › API keys <Icon name="external" /></a>
+      <a class="list-group-item list-group-item-action" href="https://console.x.ai" target="_blank" rel="noopener">Grok: console.x.ai › API Keys <Icon name="external" /></a>
+      <a class="list-group-item list-group-item-action" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini: aistudio.google.com › Get API key <Icon name="external" /></a>
+    </div>
+  </div>
+
+  <style>
+    #adv:not(:checked) ~ .row .step-card { display: none; }
+  </style>
+  <script is:inline>
+    // Provider dropdown fills base URL and model suggestions; "Khác" leaves URL editable.
+    document.querySelectorAll('[data-provider]').forEach((sel) => sel.addEventListener('change', () => {
+      const s = sel.dataset.provider, o = sel.selectedOptions[0];
+      const url = document.getElementById(s + '-url'), model = document.getElementById(s + '-model');
+      const list = document.getElementById(s + '-models');
+      if (o.dataset.url) {
+        url.value = o.dataset.url;
+        const ms = o.dataset.models.split(',');
+        list.innerHTML = ms.map((m) => `<option value="${m}">`).join('');
+        model.value = ms[0];
+      } else if (sel.value === 'custom') { url.value = ''; model.value = ''; url.focus(); }
+    }));
+  </script>
+</Layout>

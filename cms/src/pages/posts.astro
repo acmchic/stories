@@ -1,0 +1,176 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { all, one, run, db } from '../lib/db.ts';
+import { videoId, viewsFromCsv } from '../lib/story.ts';
+
+let error = '', ok = '', dup: any = null, sibling: any = null;
+const q = Astro.url.searchParams;
+const v: Record<string, string> = { story: q.get('story') ?? '', part: q.get('part') ?? '1', variant: q.get('variant') ?? 'v1', page: '', account: '', url: '', hook: '', posted_at: new Date().toISOString().slice(0, 10), views: '' };
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const g = (k: string) => String(f.get(k) ?? '').trim();
+  try {
+    if (g('action') === 'add') {
+      for (const k of Object.keys(v)) v[k] = g(k) || v[k];
+      if (!v.story || !v.page) throw new Error('Cần chọn truyện và nhập page');
+      // Docs rules: a page never gets the same video twice, and the variants of one video go to different pages.
+      dup = one('SELECT * FROM posts WHERE story_id = ? AND part = ? AND variant = ? AND lower(page) = lower(?)', v.story, v.part, v.variant, v.page);
+      sibling = dup ? null : one('SELECT * FROM posts WHERE story_id = ? AND part = ? AND variant != ? AND lower(page) = lower(?)', v.story, v.part, v.variant, v.page);
+      if ((dup || sibling) && !g('confirm')) throw new Error('dup');
+      run('INSERT INTO posts (story_id, part, variant, page, url, hook, posted_at, views, account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        v.story, v.part, v.variant, v.page, v.url, v.hook, v.posted_at, Number(v.views) || 0, v.account);
+      ok = 'Đã ghi nhận.';
+      dup = sibling = null;
+      v.url = ''; v.views = '';
+    } else if (g('action') === 'views') {
+      run("UPDATE posts SET views = ?, views_updated_at = datetime('now') WHERE id = ?", Number(g('views')) || 0, Number(g('id')));
+      ok = 'Đã cập nhật view.';
+    } else if (g('action') === 'delete') {
+      run('DELETE FROM posts WHERE id = ?', Number(g('id')));
+      ok = 'Đã xóa.';
+    } else if (g('action') === 'csv') {
+      const file = f.get('csv') as File;
+      const rows = viewsFromCsv(await file.text());
+      const byId = Map.groupBy(all("SELECT id, url FROM posts WHERE url != ''"), (p) => videoId(p.url));
+      const upd = db.prepare("UPDATE posts SET views = ?, views_updated_at = datetime('now') WHERE id = ?");
+      let n = 0;
+      db.exec('BEGIN');
+      for (const r of rows) { const ps = byId.get(r.id); if (ps) { for (const p of ps) upd.run(r.views, p.id); n++; } }
+      db.exec('COMMIT');
+      ok = `CSV: ${rows.length} dòng, khớp và cập nhật ${n} reel. ${rows.length - n} dòng không khớp link nào.`;
+    }
+  } catch (e: any) {
+    if (e.message !== 'dup') error = e.message;
+  }
+}
+
+const stories = all('SELECT id, title FROM stories ORDER BY id DESC');
+const pageNames = all('SELECT DISTINCT page FROM posts ORDER BY page').map((r) => r.page);
+const filter = q.get('page') ?? '';
+const posts = all(`SELECT p.*, s.title FROM posts p JOIN stories s ON s.id = p.story_id
+  ${filter ? 'WHERE p.page = ?' : ''} ORDER BY p.posted_at DESC, p.id DESC LIMIT 500`, ...(filter ? [filter] : []));
+// Docs: videos over 1,000 views may be uploaded again (to pages that don't have them yet)
+const reupload = all(`
+  SELECT p.story_id, s.title, p.part, p.variant, MAX(p.views) views, GROUP_CONCAT(DISTINCT p.page) pages
+  FROM posts p JOIN stories s ON s.id = p.story_id
+  GROUP BY p.story_id, p.part, p.variant HAVING MAX(p.views) >= 1000 ORDER BY views DESC LIMIT 20`);
+const hooks = v.story ? JSON.parse(one('SELECT hooks_json FROM stories WHERE id = ?', Number(v.story))?.hooks_json ?? '{}').hooks ?? [] : [];
+---
+<Layout title="Nhật ký đăng" pretitle="Reel đã đăng">
+  {error && <div class="alert alert-danger">{error}</div>}
+  {ok && <div class="alert alert-success">{ok}</div>}
+
+  <div class="row row-cards">
+    <div class="col-lg-8">
+      <form method="post" class="card">
+        <input type="hidden" name="action" value="add" />
+        <div class="card-header"><h3 class="card-title">Ghi nhận reel đã đăng</h3></div>
+        <div class="card-body">
+          {(dup || sibling) && (
+            <div class="alert alert-warning">
+              <div class="d-flex gap-2">
+                <Icon name="alert" class="alert-icon" />
+                <div>
+                  {dup ? <>
+                    <h4 class="alert-title">Video này (Part {dup.part}, {dup.variant}) đã đăng trên page “{dup.page}” ngày {dup.posted_at}</h4>
+                    <div class="text-secondary">Quy trình: 1 page không đăng 2 lần cùng 1 video.{dup.views >= 1000 && <> Video đã đạt {Number(dup.views).toLocaleString('en-US')} view nên được phép đăng lại.</>}</div>
+                  </> : <>
+                    <h4 class="alert-title">Page “{sibling.page}” đã có biến thể {sibling.variant} của video này (Part {sibling.part})</h4>
+                    <div class="text-secondary">Quy trình: các biến thể của cùng 1 video phải lên các page khác nhau.</div>
+                  </>}
+                  <label class="form-check mt-2 mb-0"><input class="form-check-input" type="checkbox" name="confirm" value="1" /><span class="form-check-label">Vẫn ghi nhận</span></label>
+                </div>
+              </div>
+            </div>
+          )}
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label required">Truyện</label>
+              <select name="story" class="form-select" required><option value="">—</option>{stories.map((s) => <option value={s.id} selected={String(s.id) === v.story}>{s.title}</option>)}</select></div>
+            <div class="col-md-3"><label class="form-label">Part</label><input name="part" type="number" min="1" class="form-control" value={v.part} /></div>
+            <div class="col-md-3"><label class="form-label">Bản video</label><input name="variant" class="form-control" value={v.variant} title="v1, v2… khi dựng lại video khác" /></div>
+            <div class="col-md-3"><label class="form-label">Clone (tài khoản)</label><input name="account" class="form-control" value={v.account} placeholder="vd: D7" />
+              <div class="form-hint">Chỉ ghi tên gợi nhớ, không lưu mật khẩu/cookie.</div></div>
+            <div class="col-md-4"><label class="form-label required">Page</label><input name="page" list="pages" class="form-control" value={v.page} required /><datalist id="pages">{pageNames.map((p) => <option value={p} />)}</datalist></div>
+            <div class="col-md-5"><label class="form-label">Link reel</label><input name="url" type="url" class="form-control" value={v.url} placeholder="https://www.facebook.com/reel/..." /></div>
+            <div class="col-md-3"><label class="form-label">Ngày đăng</label><input name="posted_at" type="date" class="form-control" value={v.posted_at} /></div>
+            <div class="col-md-9"><label class="form-label">Hook đã dùng</label><input name="hook" list="hooks" class="form-control" value={v.hook} /><datalist id="hooks">{hooks.map((h: string) => <option value={h} />)}</datalist></div>
+            <div class="col-md-3"><label class="form-label">View (nếu có)</label><input name="views" type="number" min="0" class="form-control" value={v.views} /></div>
+          </div>
+        </div>
+        <div class="card-footer text-end"><button class="btn btn-primary"><Icon name="plus" /> Ghi nhận</button></div>
+      </form>
+    </div>
+
+    <div class="col-lg-4">
+      <form method="post" enctype="multipart/form-data" class="card">
+        <input type="hidden" name="action" value="csv" />
+        <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="upload" /> Import view từ CSV</h3></div>
+        <div class="card-body">
+          <input type="file" name="csv" accept=".csv,text/csv" class="form-control" required />
+          <div class="form-hint mt-2">Meta Business Suite › Insights › Content › Export. Cần cột Permalink/Link và Views/Plays; khớp theo ID trong link reel.</div>
+        </div>
+        <div class="card-footer text-end"><button class="btn"><Icon name="upload" /> Import</button></div>
+      </form>
+      <div class="card mt-3">
+        <div class="card-header"><h3 class="card-title">Video nên đăng lại (≥1.000 view)</h3></div>
+        <div class="list-group list-group-flush">
+          {reupload.map((r) => (
+            <a class="list-group-item list-group-item-action" href={`/posts?story=${r.story_id}&part=${r.part}&variant=${r.variant}`}>
+              <div class="d-flex justify-content-between"><span class="text-truncate">{r.title}</span>
+                <span class={`badge ${r.views >= 1e6 ? 'bg-red' : 'bg-green-lt'}`}>{Number(r.views).toLocaleString('en-US')}</span></div>
+              <div class="small text-secondary">P{r.part} · {r.variant} · đã ở: {r.pages}</div>
+            </a>
+          ))}
+          {!reupload.length && <div class="list-group-item text-secondary">Chưa có video nào đạt 1.000 view.</div>}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Danh sách reel</h3>
+          <form class="card-actions d-flex gap-2">
+            <select name="page" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Tất cả page</option>
+              {pageNames.map((p) => <option value={p} selected={filter === p}>{p}</option>)}
+            </select>
+          </form>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Ngày</th><th>Truyện</th><th>Page</th><th>Clone</th><th>Part / Bản</th><th>Hook</th><th class="text-end">View</th><th></th></tr></thead>
+            <tbody>
+              {posts.map((p) => (
+                <tr>
+                  <td class="text-secondary text-nowrap">{p.posted_at}</td>
+                  <td><a href={`/stories/${p.story_id}`}>{p.title}</a></td>
+                  <td>{p.url ? <a href={p.url} target="_blank" rel="noopener">{p.page} <Icon name="external" /></a> : p.page}</td>
+                  <td class="text-secondary">{p.account}</td>
+                  <td class="text-nowrap">P{p.part} <span class="badge bg-secondary-lt">{p.variant}</span></td>
+                  <td class="text-secondary">{p.hook}</td>
+                  <td>
+                    <form method="post" class="d-flex gap-1 justify-content-end">
+                      <input type="hidden" name="action" value="views" /><input type="hidden" name="id" value={p.id} />
+                      <input name="views" type="number" min="0" value={p.views} class="form-control form-control-sm text-end" style="width:110px" />
+                      <button class="btn btn-sm btn-icon" title="Lưu view"><Icon name="check" /></button>
+                    </form>
+                  </td>
+                  <td>
+                    <form method="post" onsubmit="return confirm('Xóa dòng này?')">
+                      <input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={p.id} />
+                      <button class="btn btn-sm btn-icon btn-ghost-danger" title="Xóa"><Icon name="trash" /></button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+              {!posts.length && <tr><td colspan="8" class="text-secondary">Chưa có reel nào.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

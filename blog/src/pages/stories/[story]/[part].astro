@@ -1,0 +1,113 @@
+---
+import { Image } from 'astro:assets';
+import { render } from 'astro:content';
+import Base from '../../../layouts/Base.astro';
+import StoryCard from '../../../components/StoryCard.astro';
+import ChapterSheet from '../../../components/ChapterSheet.astro';
+import { getStories, getParts, partUrl, storyUrl, readMinutes } from '../../../lib/stories';
+import { SITE } from '../../../config';
+
+export async function getStaticPaths() {
+  const stories = await getStories();
+  const paths = [];
+  for (const story of stories) {
+    const parts = await getParts(story.id);
+    for (const part of parts) {
+      paths.push({ params: { story: story.id, part: `part-${part.data.part}` }, props: { story, part, parts, stories } });
+    }
+  }
+  return paths;
+}
+
+const { story, part, parts, stories } = Astro.props;
+const { Content } = await render(part);
+const n = part.data.part;
+const total = parts.length;
+const prev = parts.find((p) => p.data.part === n - 1);
+const next = parts.find((p) => p.data.part === n + 1);
+const others = stories.filter((s) => s.id !== story.id).slice(0, 4);
+
+const plain = (part.body || '').replace(/\s+/g, ' ').trim();
+const excerpt = plain.length > 155 ? plain.slice(0, 152).replace(/\s+\S*$/, '') + '…' : plain;
+const pageTitle = `${story.data.title} (Part ${n}): ${part.data.title}`;
+const canonical = new URL(partUrl(story.id, n), Astro.site).href;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: pageTitle.slice(0, 110),
+    description: excerpt,
+    datePublished: story.data.publishedAt.toISOString(),
+    mainEntityOfPage: canonical,
+    wordCount: part.data.words,
+    genre: story.data.genre,
+    author: { '@type': 'Organization', name: SITE.name },
+    publisher: { '@type': 'Organization', name: SITE.name },
+    isPartOf: { '@type': 'CreativeWorkSeries', name: story.data.title, url: new URL(storyUrl(story.id), Astro.site).href },
+    position: n,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: new URL('/', Astro.site).href },
+      { '@type': 'ListItem', position: 2, name: story.data.title, item: new URL(storyUrl(story.id), Astro.site).href },
+      { '@type': 'ListItem', position: 3, name: `Part ${n}` },
+    ],
+  },
+];
+---
+<Base
+  title={pageTitle}
+  description={excerpt}
+  image={story.data.cover}
+  type="article"
+  jsonLd={jsonLd}
+  prev={prev && partUrl(story.id, n - 1)}
+  next={next && partUrl(story.id, n + 1)}
+  progress
+>
+  <article>
+    <p class="kicker"><a href={storyUrl(story.id)}>{story.data.title}</a></p>
+    <h1>Part {n}: {part.data.title}</h1>
+    <p class="meta">Part {n} of {total} · {readMinutes(part.data.words)} min read</p>
+    <ChapterSheet story={story} parts={parts} current={n} />
+
+    {n === 1 && (
+      <div class="cover">
+        <Image src={story.data.cover} alt={story.data.title} widths={[400, 680, 1000]} sizes="(min-width: 720px) 644px, 100vw" loading="eager" fetchpriority="high" format="webp" quality={70} />
+      </div>
+    )}
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    <div class="ad-slot" data-ad-slot="after-article"></div>
+
+    <nav class="pager" aria-label="Story parts">
+      {next ? (
+        <a class="btn btn-primary" href={partUrl(story.id, n + 1)}>
+          <span>Continue to Part {n + 1} →<small>{next.data.title}</small></span>
+        </a>
+      ) : (
+        <p class="the-end">The End.</p>
+      )}
+      {prev && <a class="btn btn-ghost" href={partUrl(story.id, n - 1)}>← Back to Part {n - 1}</a>}
+    </nav>
+
+    <ol class="chips" aria-label="All parts">
+      {parts.map((p) => (
+        <li>{p.data.part === n ? <span aria-current="page">{p.data.part}</span> : <a href={partUrl(story.id, p.data.part)} aria-label={`Part ${p.data.part}`}>{p.data.part}</a>}</li>
+      ))}
+    </ol>
+  </article>
+
+  {others.length > 0 && (
+    <section>
+      <h2 class="section-title">{next ? 'More stories you might like' : 'Read another story'}</h2>
+      <ul class="cards compact">{others.map((s) => <StoryCard story={s} compact heading="h3" />)}</ul>
+    </section>
+  )}
+</Base>
