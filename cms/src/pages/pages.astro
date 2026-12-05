@@ -59,137 +59,148 @@ const hooks = all(`SELECT hook, COUNT(*) n, CAST(AVG(views) AS INT) avg FROM ree
 const num = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
 ---
 <Layout title="Pages & báo cáo" pretitle="Quản lý">
-  {error && <div class="alert alert-danger">{error}</div>}
-  {ok && <div class="alert alert-success">{ok}</div>}
+  {error && <div class="alert alert-err">{error}</div>}
+  {ok && <div class="alert alert-ok">{ok}</div>}
 
-  <div class="row row-cards">
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Pages</h3><div class="card-actions text-secondary small">Page “Nghỉ” không được gợi ý cho reel mới</div></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
-            <thead><tr><th>Page</th><th>Worker</th><th>Ghi chú</th><th>Chạy</th><th></th><th class="text-end">Đã đăng</th><th class="text-end">Tháng này</th><th class="text-end">TB view</th><th class="text-end">Thắng / Trượt</th><th>Đăng gần nhất</th></tr></thead>
-            <tbody>
-              {pages.map((p) => (
-                <tr>
-                  <td colspan="5">
-                    <form method="post" class="d-flex gap-1 align-items-center">
-                      <input type="hidden" name="action" value="edit-page" /><input type="hidden" name="id" value={p.id} />
-                      <input name="name" class="form-control form-control-sm" value={p.name} style="width:150px" />
-                      <input name="url" class="form-control form-control-sm" value={p.url} placeholder="link Page" style="width:120px" />
-                      <select name="worker" class="form-select form-select-sm" style="width:120px">
-                        <option value="">—</option>{workers.filter((w) => w.active).map((w) => <option value={w.id} selected={w.id === p.worker_id}>{w.name}</option>)}
-                      </select>
-                      <input name="note" class="form-control form-control-sm" value={p.note} style="width:110px" />
-                      <label class="form-check form-switch m-0"><input type="checkbox" name="active" value="1" class="form-check-input" checked={!!p.active} /></label>
-                      <button class="btn btn-sm btn-icon" title="Lưu"><Icon name="check" /></button>
-                    </form>
-                  </td>
-                  <td class="text-end">{p.posted}</td>
-                  <td class="text-end">{p.this_month}</td>
-                  <td class="text-end fw-medium">{num(p.avg)}</td>
-                  <td class="text-end">{p.wins ?? 0} / {p.fails ?? 0}</td>
-                  <td class="text-secondary small">{p.last_post?.slice(0, 10) ?? '—'}</td>
-                </tr>
-              ))}
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h3>Pages <span class="badge">{pages.length}</span></h3><span class="small faint">Page “Nghỉ” không được gợi ý cho reel mới</span></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Page</th><th>Worker</th><th>Trạng thái</th><th class="num">Đã đăng</th><th class="num">Tháng này</th><th class="num">TB view</th><th class="num">Thắng / Trượt</th><th>Đăng gần nhất</th><th></th></tr></thead>
+          <tbody>
+            {pages.map((p) => (
               <tr>
-                <td colspan="10">
-                  <form method="post" class="d-flex gap-1 align-items-center">
-                    <input type="hidden" name="action" value="add-page" />
-                    <input name="name" class="form-control form-control-sm" placeholder="Tên Page mới" style="width:150px" required />
-                    <input name="url" class="form-control form-control-sm" placeholder="link Page" style="width:120px" />
-                    <select name="worker" class="form-select form-select-sm" style="width:120px"><option value="">—</option>{workers.filter((w) => w.active).map((w) => <option value={w.id}>{w.name}</option>)}</select>
-                    <input name="note" class="form-control form-control-sm" placeholder="ghi chú" style="width:110px" />
-                    <button class="btn btn-sm btn-primary"><Icon name="plus" /> Thêm Page</button>
-                  </form>
+                <td>
+                  <div class="strong">{p.url ? <a href={p.url} target="_blank" rel="noopener" style="color:inherit">{p.name} ↗</a> : p.name}</div>
+                  {p.note && <div class="small faint">{p.note}</div>}
+                </td>
+                <td class="muted">{workers.find((w) => w.id === p.worker_id)?.name ?? '—'}</td>
+                <td>{p.active ? <span class="badge dot b-green">Đang chạy</span> : <span class="badge dot">Nghỉ</span>}</td>
+                <td class="num">{p.posted}</td>
+                <td class="num">{p.this_month}</td>
+                <td class="num strong">{num(p.avg)}</td>
+                <td class="num"><span style="color:var(--green-fg)">{p.wins ?? 0}</span> / <span style="color:var(--red-fg)">{p.fails ?? 0}</span></td>
+                <td class="muted small">{p.last_post?.slice(0, 10) ?? '—'}</td>
+                <td class="num">
+                  <details class="edit">
+                    <summary class="btn btn-ghost btn-sm">Sửa</summary>
+                    <form method="post" class="pop card">
+                      <input type="hidden" name="action" value="edit-page" /><input type="hidden" name="id" value={p.id} />
+                      <div class="field"><label class="label">Tên Page</label><input name="name" class="input" value={p.name} /></div>
+                      <div class="field"><label class="label">Link Page</label><input name="url" class="input" value={p.url} /></div>
+                      <div class="field"><label class="label">Worker</label>
+                        <select name="worker" class="select"><option value="">—</option>{workers.filter((w) => w.active).map((w) => <option value={w.id} selected={w.id === p.worker_id}>{w.name}</option>)}</select></div>
+                      <div class="field"><label class="label">Ghi chú</label><input name="note" class="input" value={p.note} /></div>
+                      <div class="row between">
+                        <label class="row small muted"><span class="switch"><input type="checkbox" name="active" value="1" checked={!!p.active} /><span></span></span> Đang chạy</label>
+                        <button class="btn btn-primary btn-sm">Lưu</button>
+                      </div>
+                    </form>
+                  </details>
                 </td>
               </tr>
-            </tbody>
-          </table>
-        </div>
+            ))}
+            {!pages.length && <tr><td colspan="9" class="muted">Chưa có Page nào.</td></tr>}
+          </tbody>
+        </table>
       </div>
-    </div>
+      <form method="post" class="card-foot" style="justify-content:flex-start">
+        <input type="hidden" name="action" value="add-page" />
+        <input name="name" class="input input-sm" placeholder="Tên Page mới" style="width:180px" required />
+        <input name="url" class="input input-sm" placeholder="Link Page" style="width:180px" />
+        <select name="worker" class="select input-sm" style="width:140px"><option value="">Worker</option>{workers.filter((w) => w.active).map((w) => <option value={w.id}>{w.name}</option>)}</select>
+        <input name="note" class="input input-sm" placeholder="Ghi chú" style="width:160px" />
+        <button class="btn btn-sm btn-primary"><Icon name="plus" /> Thêm Page</button>
+      </form>
+    </section>
 
-    <div class="col-lg-7">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Workers</h3><div class="card-actions text-secondary small">Chỉ lưu tên + PIN, không lưu tài khoản Facebook/Gmail</div></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
-            <thead><tr><th>Worker</th><th class="text-end">Đang làm</th><th class="text-end">Đã đăng</th><th class="text-end">TB view</th><th class="text-end">Thắng</th></tr></thead>
+    <div class="grid g-7-5">
+      <section class="card">
+        <div class="card-head"><h3>Workers <span class="badge">{workers.length}</span></h3><span class="small faint">Chỉ lưu tên + PIN</span></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Worker</th><th class="num">Đang làm</th><th class="num">Đã đăng</th><th class="num">TB view</th><th class="num">Thắng</th><th></th></tr></thead>
             <tbody>
               {workers.map((w) => (
                 <tr>
-                  <td>
-                    <form method="post" class="d-flex gap-1 align-items-center">
-                      <input type="hidden" name="action" value="edit-worker" /><input type="hidden" name="id" value={w.id} />
-                      <span class="fw-medium" style="width:110px">{w.name}</span>
-                      <input name="pin" type="password" class="form-control form-control-sm" placeholder="PIN mới" style="width:100px" autocomplete="new-password" />
-                      <label class="form-check form-switch m-0" title="Đang làm việc"><input type="checkbox" name="active" value="1" class="form-check-input" checked={!!w.active} /></label>
-                      <button class="btn btn-sm btn-icon" title="Lưu"><Icon name="check" /></button>
-                    </form>
+                  <td><span class="strong">{w.name}</span> {!w.active && <span class="badge">nghỉ</span>}</td>
+                  <td class="num">{w.open ?? 0}</td><td class="num">{w.posted ?? 0}</td>
+                  <td class="num strong">{num(w.avg)}</td><td class="num">{w.wins ?? 0}</td>
+                  <td class="num">
+                    <details class="edit">
+                      <summary class="btn btn-ghost btn-sm">Sửa</summary>
+                      <form method="post" class="pop card">
+                        <input type="hidden" name="action" value="edit-worker" /><input type="hidden" name="id" value={w.id} />
+                        <div class="field"><label class="label">PIN mới (để trống nếu giữ)</label><input name="pin" type="password" class="input" autocomplete="new-password" /></div>
+                        <div class="row between">
+                          <label class="row small muted"><span class="switch"><input type="checkbox" name="active" value="1" checked={!!w.active} /><span></span></span> Đang làm việc</label>
+                          <button class="btn btn-primary btn-sm">Lưu</button>
+                        </div>
+                      </form>
+                    </details>
                   </td>
-                  <td class="text-end">{w.open ?? 0}</td><td class="text-end">{w.posted ?? 0}</td>
-                  <td class="text-end fw-medium">{num(w.avg)}</td><td class="text-end">{w.wins ?? 0}</td>
                 </tr>
               ))}
-              <tr><td colspan="5">
-                <form method="post" class="d-flex gap-1">
-                  <input type="hidden" name="action" value="add-worker" />
-                  <input name="name" class="form-control form-control-sm" placeholder="Tên worker" style="width:140px" required />
-                  <input name="pin" type="password" class="form-control form-control-sm" placeholder="PIN (≥4 ký tự)" style="width:130px" required autocomplete="new-password" />
-                  <button class="btn btn-sm btn-primary"><Icon name="plus" /> Thêm worker</button>
-                </form>
-              </td></tr>
+              {!workers.length && <tr><td colspan="6" class="muted">Chưa có worker.</td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+        <form method="post" class="card-foot" style="justify-content:flex-start">
+          <input type="hidden" name="action" value="add-worker" />
+          <input name="name" class="input input-sm" placeholder="Tên worker" style="width:160px" required />
+          <input name="pin" type="password" class="input input-sm" placeholder="PIN (≥4 ký tự)" style="width:140px" required autocomplete="new-password" />
+          <button class="btn btn-sm btn-primary"><Icon name="plus" /> Thêm worker</button>
+        </form>
+      </section>
 
-    <div class="col-lg-5">
-      <form method="post" enctype="multipart/form-data" class="card">
+      <form method="post" enctype="multipart/form-data" class="card" style="align-self:start">
         <input type="hidden" name="action" value="csv" />
-        <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="upload" /> Import view từ CSV</h3></div>
+        <div class="card-head"><h3><Icon name="upload" /> Nhập view từ CSV</h3></div>
         <div class="card-body">
-          <input type="file" name="csv" accept=".csv,text/csv" class="form-control" required />
-          <div class="form-hint mt-2">Meta Business Suite › Insights › Content › Export. Cần cột Permalink/Link và Views/Plays; khớp theo ID trong link reel. Reel khớp được chấm Thắng / Bình thường / Trượt.</div>
+          <input type="file" name="csv" accept=".csv,text/csv" class="input" style="padding-top:5px" required />
+          <div class="hint">Meta Business Suite › Insights › Content › Export. Cần cột Permalink/Link và Views/Plays. CMS khớp theo ID trong link reel rồi chấm Thắng / Bình thường / Trượt.</div>
         </div>
-        <div class="card-footer text-end"><button class="btn"><Icon name="upload" /> Import</button></div>
+        <div class="card-foot"><button class="btn"><Icon name="upload" /> Nhập</button></div>
       </form>
     </div>
 
-    <div class="col-lg-7">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Top reel</h3></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
-            <thead><tr><th>Truyện</th><th>Page</th><th class="text-end">View</th></tr></thead>
+    <div class="grid g-7-5">
+      <section class="card">
+        <div class="card-head"><h3>Top reel</h3></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Truyện</th><th>Page</th><th class="num">View</th></tr></thead>
             <tbody>
               {top.map((r) => (
                 <tr>
-                  <td><a href={`/stories/${r.story_id}`}>{r.title}</a> <span class="badge bg-primary-lt">{r.variant} · P{r.part}</span></td>
-                  <td>{r.reel_url ? <a href={r.reel_url} target="_blank" rel="noopener">{r.page} <Icon name="external" /></a> : r.page}</td>
-                  <td class="text-end fw-medium">{num(r.views)} {r.result && <span class={`badge bg-${RESULT[r.result][1]}-lt`}>{RESULT[r.result][0]}</span>}</td>
+                  <td><a href={`/stories/${r.story_id}`} style="color:inherit" class="strong">{r.title}</a> <span class="badge b-accent">{r.variant} · P{r.part}</span></td>
+                  <td>{r.reel_url ? <a href={r.reel_url} target="_blank" rel="noopener">{r.page} ↗</a> : r.page}</td>
+                  <td class="num"><span class="strong">{num(r.views)}</span> {r.result && <span class={`badge b-${RESULT[r.result][1]}`}>{RESULT[r.result][0]}</span>}</td>
                 </tr>
               ))}
-              {!top.length && <tr><td colspan="3" class="text-secondary">Chưa có dữ liệu view.</td></tr>}
+              {!top.length && <tr><td colspan="3" class="muted">Chưa có dữ liệu view.</td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
-    <div class="col-lg-5">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Hook hiệu quả nhất</h3><div class="card-actions text-secondary small">view trung bình</div></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Hook hiệu quả nhất</h3><span class="small faint">view trung bình</span></div>
+        <div class="table-wrap">
+          <table class="table">
             <tbody>
-              {hooks.map((h) => <tr><td>{h.hook}</td><td class="text-end text-secondary">{h.n}</td><td class="text-end fw-medium">{num(h.avg)}</td></tr>)}
-              {!hooks.length && <tr><td class="text-secondary">Chưa có dữ liệu.</td></tr>}
+              {hooks.map((h) => <tr><td>{h.hook}</td><td class="num strong">{num(h.avg)}</td></tr>)}
+              {!hooks.length && <tr><td class="muted">Chưa có dữ liệu.</td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   </div>
 </Layout>
+<style>
+  details.edit { position: relative; display: inline-block; }
+  details.edit > summary { list-style: none; }
+  details.edit > summary::-webkit-details-marker { display: none; }
+  .pop { position: absolute; right: 0; top: 32px; z-index: 10; width: 280px; padding: 14px; display: grid; gap: 10px; text-align: left; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+</style>

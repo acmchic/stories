@@ -72,110 +72,109 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
     <button class="btn btn-primary" disabled={!parts.length} data-wait="Đang đăng…"><Icon name="upload" /> {s.exported_at ? 'Cập nhật blog' : 'Duyệt + đăng lên blog'}</button>
   </form>
 
-  {error && <div class="alert alert-danger pre-wrap">{error}</div>}
-  {ok && <div class="alert alert-success pre-wrap">{ok}</div>}
+  {error && <div class="alert alert-err">{error}</div>}
+  {ok && <div class="alert alert-ok">{ok}</div>}
 
-  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
-    <span class={`badge bg-${stColor}-lt`}>{stLabel}</span>
-    <span class="badge bg-secondary-lt">{parts.length} phần</span>
-    <span class="badge bg-secondary-lt">slug: {s.slug}</span>
-    {s.exported_at && <a class="badge bg-green-lt" href={part1Url(s.slug)} target="_blank" rel="noopener">Part 1 trên blog <Icon name="external" /></a>}
-    {s.source_url && <a class="badge bg-secondary-lt" href={s.source_url} target="_blank" rel="noopener">Reel gốc <Icon name="external" /></a>}
+  <div class="row mb-3" style="gap:6px">
+    <span class={`badge dot b-${stColor}`}>{stLabel}</span>
+    <span class="badge">{parts.length} phần</span>
+    <span class="badge">{s.slug}</span>
+    {s.exported_at && <a class="badge b-green" href={part1Url(s.slug)} target="_blank" rel="noopener">Part 1 trên blog ↗</a>}
+    {s.source_url && <a class="badge" href={s.source_url} target="_blank" rel="noopener">Reel gốc ↗</a>}
   </div>
 
-  <div class="row row-cards">
-    <!-- Reels -->
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> Reels</h3>
-          <div class="card-actions d-flex gap-2">
-            <form method="post"><input type="hidden" name="action" value="auto" /><button class="btn btn-sm" disabled={!reels.some((r) => !r.page_id)}>Gợi ý Page cho reel chưa giao</button></form>
-            <a class="btn btn-sm" href="/stories/new"><Icon name="plus" /> Dán thêm reel</a>
-          </div>
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <h3><Icon name="video" /> Reels <span class="badge">{reels.length}</span></h3>
+        <div class="row">
+          <form method="post"><input type="hidden" name="action" value="auto" /><button class="btn btn-sm" disabled={!reels.some((r) => !r.page_id)}>Gợi ý Page</button></form>
+          <a class="btn btn-sm" href="/stories/new"><Icon name="plus" /> Dán thêm reel</a>
         </div>
-        <div class="card-body border-bottom">
-          <label class="form-label">Comment đầu tiên (link Part 1)</label>
-          <div class="input-group">
-            <input id="cmt" class="form-control" readonly value={comment} />
-            <button type="button" class="btn" data-copy="#cmt"><Icon name="copy" /> Copy</button>
-          </div>
-          {!s.exported_at && <div class="form-hint text-warning">Chưa lên blog: worker chưa thấy các reel này cho tới khi truyện được duyệt.</div>}
-        </div>
-        {reels.length ? (
-          <div class="table-responsive">
-            <table class="table table-vcenter card-table">
-              <thead><tr><th>Reel</th><th>Giao cho</th><th>Trạng thái</th><th class="text-end">View</th><th></th></tr></thead>
-              <tbody>
-                {reels.map((r) => (
-                  <tr>
-                    <td style="max-width:380px">
-                      <span class="badge bg-primary-lt me-1">{r.variant}</span><span class="badge bg-secondary-lt me-1">P{r.part}</span>
-                      <span class="fw-medium">{r.hook}</span>
-                      <details class="small mt-1">
-                        <summary class="text-secondary">Caption, ảnh bìa, prompt</summary>
-                        <div class="mt-1"><b>Ảnh bìa:</b> {r.cover_text}</div>
-                        <div class="pre-wrap mt-1">{r.caption}</div>
-                        <div class="pre-wrap font-monospace mt-1 text-secondary">{r.prompt}</div>
-                      </details>
-                      {r.note && <div class="small text-secondary">{r.note}</div>}
-                      {r.reel_url && <a class="small" href={r.reel_url} target="_blank" rel="noopener">Xem reel <Icon name="external" /></a>}
-                    </td>
-                    <td colspan="2">
-                      <form method="post" class="d-flex flex-wrap gap-1 align-items-center">
-                        <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
-                        <select name="page" class="form-select form-select-sm" style="width:auto">
-                          <option value="">— Page —</option>
-                          {pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` (${p.worker})` : ''}{p.id !== r.page_id && !free.has(p.id) ? ' ⚠ đã có truyện này' : ''}{!p.active ? ' · nghỉ' : ''}</option>)}
-                        </select>
-                        <select name="worker" class="form-select form-select-sm" style="width:auto">
-                          <option value="">— Worker —</option>
-                          {workers.map((w) => <option value={w.id} selected={w.id === r.worker_id}>{w.name}</option>)}
-                        </select>
-                        <select name="status" class="form-select form-select-sm" style="width:auto">
-                          {STATUS.map(([k, label]) => <option value={k} selected={k === r.status}>{label}</option>)}
-                        </select>
-                        <label class="form-check form-check-inline small m-0" title="Bỏ qua cảnh báo trùng Page"><input type="checkbox" name="confirm" value="1" class="form-check-input" /><span class="form-check-label">Vẫn giao</span></label>
-                        <button class="btn btn-sm btn-icon" title="Lưu"><Icon name="check" /></button>
-                      </form>
-                    </td>
-                    <td class="text-end text-nowrap">{n(r.views)} {r.result && <span class={`badge bg-${RESULT[r.result][1]}-lt`}>{RESULT[r.result][0]}</span>}</td>
-                    <td class="text-nowrap">
-                      {(r.status === 'posted' || r.status === 'done') && (
-                        <form method="post" class="d-inline"><input type="hidden" name="action" value="repost" /><input type="hidden" name="reel" value={r.id} />
-                          <button class="btn btn-sm" title="Đăng video này lên một Page khác">Đăng lại</button></form>
-                      )}
-                      <form method="post" class="d-inline" onsubmit="return confirm('Xóa reel này?')"><input type="hidden" name="action" value="delete-reel" /><input type="hidden" name="reel" value={r.id} />
-                        <button class="btn btn-sm btn-icon btn-ghost-danger" title="Xóa"><Icon name="trash" /></button></form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <div class="card-body text-secondary">Chưa có reel. Dán khối “=== REEL A ===” của Claude ở mục Dán từ Claude (kèm <code>slug: {s.slug}</code>).</div>}
       </div>
-    </div>
-
-    <!-- Story -->
-    <div class="col-12">
-      <form method="post" class="card">
-        <input type="hidden" name="action" value="save" />
-        <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="book" class="text-primary" /> Nội dung truyện</h3></div>
-        <div class="card-body">
-          <div class="row g-3">
-            <div class="col-md-8"><label class="form-label">Tiêu đề</label><input name="title" class="form-control" value={s.title} /></div>
-            <div class="col-md-4"><label class="form-label">Thể loại</label><input name="genre" class="form-control" value={s.genre} /></div>
-            <div class="col-12"><label class="form-label">Mô tả (teaser trên blog)</label><input name="description" class="form-control" value={s.description} /></div>
-            <div class="col-12">
-              <label class="form-label">Nội dung <span class="form-label-description">## Part N: Tên phần</span></label>
-              <textarea name="body" rows="16" class="form-control font-monospace">{s.body}</textarea>
-              <div class="d-flex flex-wrap gap-1 mt-2">{parts.map((p) => { const w = p.text.split(/\s+/).length; return <span class={`badge ${w > 3000 ? 'bg-red-lt' : 'bg-secondary-lt'}`}>P{p.n}: {w} từ</span>; })}</div>
-            </div>
-          </div>
+      <div class="card-body" style="border-bottom:1px solid var(--border)">
+        <label class="label">Comment đầu tiên (link Part 1)</label>
+        <div class="input-group">
+          <input id="cmt" class="input" readonly value={comment} />
+          <button type="button" class="btn" data-copy="#cmt"><Icon name="copy" /> Copy</button>
         </div>
-        <div class="card-footer text-end"><button class="btn btn-primary"><Icon name="check" /> Lưu</button></div>
-      </form>
-    </div>
+        {!s.exported_at && <div class="hint" style="color:var(--orange-fg)">Chưa lên blog: worker chưa thấy các reel này cho tới khi truyện được duyệt.</div>}
+      </div>
+      {reels.length ? (
+        <div class="list">
+          {reels.map((r) => (
+            <div class="reel-row">
+              <div class="grow" style="min-width:260px">
+                <div class="row nowrap" style="align-items:flex-start">
+                  <span class="badge b-accent">{r.variant} · P{r.part}</span>
+                  <span class="strong">{r.hook}</span>
+                </div>
+                <div class="row small muted mt-1" style="gap:10px">
+                  <span class={`badge dot b-${statusColor(r.status)}`}>{statusLabel(r.status)}</span>
+                  {r.views != null && <span>{n(r.views)} view</span>}
+                  {r.result && <span class={`badge b-${RESULT[r.result][1]}`}>{RESULT[r.result][0]}</span>}
+                  {r.reel_url && <a href={r.reel_url} target="_blank" rel="noopener">Xem reel ↗</a>}
+                  {r.note && <span class="faint">{r.note}</span>}
+                </div>
+                <details class="small mt-2">
+                  <summary>Caption, ảnh bìa, prompt</summary>
+                  <div class="copybox mt-2">
+                    <div class="cover-text">{r.cover_text}</div>
+                    <div class="pre mt-2">{r.caption}</div>
+                    <div class="pre mono muted mt-2">{r.prompt}</div>
+                  </div>
+                </details>
+              </div>
+              <form method="post" class="assign">
+                <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
+                <select name="page" class="select input-sm" title="Page">
+                  <option value="">Chưa có Page</option>
+                  {pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` · ${p.worker}` : ''}{p.id !== r.page_id && !free.has(p.id) ? ' ⚠ đã có truyện này' : ''}{!p.active ? ' · nghỉ' : ''}</option>)}
+                </select>
+                <select name="worker" class="select input-sm" title="Worker">
+                  <option value="">Chưa giao</option>
+                  {workers.map((w) => <option value={w.id} selected={w.id === r.worker_id}>{w.name}</option>)}
+                </select>
+                <select name="status" class="select input-sm" title="Trạng thái">
+                  {STATUS.map(([k, label]) => <option value={k} selected={k === r.status}>{label}</option>)}
+                </select>
+                <div class="row between">
+                  <label class="check" title="Bỏ qua cảnh báo trùng Page"><input type="checkbox" name="confirm" value="1" /> Vẫn giao</label>
+                  <span class="row" style="gap:4px">
+                    <button class="btn btn-sm btn-primary">Lưu</button>
+                    {(r.status === 'posted' || r.status === 'done') && <button form={`rp${r.id}`} class="btn btn-sm" title="Đăng video này lên một Page khác">Đăng lại</button>}
+                    <button form={`del${r.id}`} class="btn btn-sm btn-ghost btn-icon btn-danger" title="Xóa reel"><Icon name="trash" /></button>
+                  </span>
+                </div>
+              </form>
+              <form id={`rp${r.id}`} method="post"><input type="hidden" name="action" value="repost" /><input type="hidden" name="reel" value={r.id} /></form>
+              <form id={`del${r.id}`} method="post" onsubmit="return confirm('Xóa reel này?')"><input type="hidden" name="action" value="delete-reel" /><input type="hidden" name="reel" value={r.id} /></form>
+            </div>
+          ))}
+        </div>
+      ) : <div class="empty">Chưa có reel. Dán khối “=== REEL A ===” ở mục Dán từ Claude, kèm <code>slug: {s.slug}</code>.</div>}
+    </section>
+
+    <form method="post" class="card">
+      <input type="hidden" name="action" value="save" />
+      <div class="card-head"><h3><Icon name="book" /> Nội dung truyện</h3></div>
+      <div class="card-body stack">
+        <div class="grid" style="grid-template-columns:2fr 1fr">
+          <div class="field"><label class="label">Tiêu đề</label><input name="title" class="input" value={s.title} /></div>
+          <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={s.genre} /></div>
+        </div>
+        <div class="field"><label class="label">Mô tả (teaser trên blog)</label><input name="description" class="input" value={s.description} /></div>
+        <div class="field">
+          <label class="label">Nội dung · mỗi phần bắt đầu bằng "## Part N: Tên phần"</label>
+          <textarea name="body" rows="18" class="textarea mono">{s.body}</textarea>
+          <div class="row mt-2" style="gap:4px">{parts.map((p) => { const w = p.text.split(/\s+/).length; return <span class={`badge ${w > 3000 ? 'b-red' : ''}`}>P{p.n} · {w} từ</span>; })}</div>
+        </div>
+      </div>
+      <div class="card-foot"><button class="btn btn-primary"><Icon name="check" /> Lưu</button></div>
+    </form>
   </div>
 </Layout>
+<style>
+  .reel-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .assign { display: grid; gap: 6px; width: 280px; flex: none; }
+</style>

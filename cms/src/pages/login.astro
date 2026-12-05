@@ -1,5 +1,5 @@
 ---
-import '@tabler/core/dist/css/tabler.min.css';
+import '../styles/app.css';
 import { login } from '../lib/auth.ts';
 
 let error = '';
@@ -20,28 +20,25 @@ if (Astro.request.method === 'POST') {
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Đăng nhập · Story CMS</title>
-  <script is:inline>document.documentElement.setAttribute('data-bs-theme', localStorage.getItem('theme') || 'light');</script>
+  <script is:inline>document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');</script>
 </head>
-<body class="d-flex flex-column">
-  <div class="page page-center">
-    <div class="container container-tight py-4">
-      <div class="text-center mb-4"><span class="h2">📖 Story CMS</span></div>
-      <form method="post" class="card card-md" autocomplete="off">
-        <div class="card-body">
-          <h2 class="h2 text-center mb-4">Đăng nhập</h2>
-          {error && <div class="alert alert-danger">{error}</div>}
-          <div class="mb-3">
-            <label class="form-label">Tên worker</label>
-            <input name="name" class="form-control" value={name} placeholder="Để trống nếu là admin" />
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Mã PIN / mật khẩu admin</label>
-            <input type="password" name="password" class="form-control" required />
-          </div>
-          <button class="btn btn-primary w-100">Đăng nhập</button>
+<body>
+  <div class="auth">
+    <form method="post" class="card" autocomplete="off">
+      <div class="card-body stack">
+        <div class="row"><span class="brand-mark">S</span><h2 style="font-size:17px">Story CMS</h2></div>
+        {error && <div class="alert alert-err" style="margin:0">{error}</div>}
+        <div class="field">
+          <label class="label">Tên worker</label>
+          <input name="name" class="input" value={name} placeholder="Để trống nếu là admin" />
         </div>
-      </form>
-    </div>
+        <div class="field">
+          <label class="label">Mã PIN / mật khẩu admin</label>
+          <input type="password" name="password" class="input" required />
+        </div>
+        <button class="btn btn-primary" style="height:36px">Đăng nhập</button>
+      </div>
+    </form>
   </div>
 </body>
 </html>

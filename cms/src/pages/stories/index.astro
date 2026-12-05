@@ -14,35 +14,33 @@ const stories = all(`
   GROUP BY s.id ORDER BY s.id DESC LIMIT 500`, ...(q ? [`%${q}%`, `%${q}%`] : []));
 const n = (x: number) => Number(x || 0).toLocaleString('en-US');
 ---
-<Layout title="Truyện" pretitle="Quản lý">
+<Layout title="Truyện" pretitle={`${stories.length} truyện`}>
   <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Dán từ Claude</a>
-  <div class="card">
-    <div class="card-header">
-      <form class="input-icon w-100" style="max-width:360px">
-        <span class="input-icon-addon"><Icon name="search" /></span>
-        <input name="q" value={q} class="form-control" placeholder="Tìm theo tên hoặc thể loại…" />
+  <section class="card">
+    <div class="card-head">
+      <form class="row nowrap" style="max-width:360px;width:100%">
+        <input name="q" value={q} class="input" placeholder="Tìm theo tên hoặc thể loại…" />
       </form>
-      <div class="card-actions text-secondary">{stories.length} truyện</div>
     </div>
-    <div class="table-responsive">
-      <table class="table table-vcenter card-table table-hover">
-        <thead><tr><th>Truyện</th><th>Trạng thái</th><th class="text-end">Reel</th><th class="text-end">Thắng</th><th class="text-end">View</th></tr></thead>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Truyện</th><th>Trạng thái</th><th class="num">Reel</th><th class="num">Thắng</th><th class="num">View</th></tr></thead>
         <tbody>
           {stories.map((s) => {
             const [label, color] = storyStatus(s, JSON.parse(s.statuses || '[]').map((status: string) => ({ status })));
             return (
               <tr>
-                <td><a href={`/stories/${s.id}`} class="fw-medium">{s.title}</a><div class="text-secondary small">{s.genre} · {s.created_at.slice(0, 10)}</div></td>
-                <td><span class={`badge bg-${color}-lt`}>{label}</span></td>
-                <td class="text-end">{s.reels}</td>
-                <td class="text-end">{s.wins || ''}</td>
-                <td class="text-end fw-medium">{n(s.views)}</td>
+                <td><a href={`/stories/${s.id}`} class="strong" style="color:inherit">{s.title}</a><div class="small faint">{s.genre} · {s.created_at.slice(0, 10)}</div></td>
+                <td><span class={`badge dot b-${color}`}>{label}</span></td>
+                <td class="num">{s.reels}</td>
+                <td class="num">{s.wins || ''}</td>
+                <td class="num strong">{n(s.views)}</td>
               </tr>
             );
           })}
-          {!stories.length && <tr><td colspan="5" class="text-secondary">Không có truyện nào.</td></tr>}
+          {!stories.length && <tr><td colspan="5" class="muted">Không có truyện nào.</td></tr>}
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 </Layout>

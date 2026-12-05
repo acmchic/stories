@@ -60,98 +60,102 @@ const open = all(`${REEL_SELECT} WHERE r.worker_id IS NULL AND r.status = 'todo'
 const age = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} ngày` : `${h} giờ`);
 ---
 <Layout title={isAdmin ? 'Việc của worker' : 'Việc của tôi'} pretitle={isAdmin ? 'Xem như worker' : `Xin chào ${user.name}`}>
-  {error && <div class="alert alert-danger">{error}</div>}
-  {ok && <div class="alert alert-success">{ok}</div>}
+  {error && <div class="alert alert-err">{error}</div>}
+  {ok && <div class="alert alert-ok">{ok}</div>}
 
   {isAdmin && (
-    <div class="d-flex gap-2 mb-3 flex-wrap">
-      <a class={`btn btn-sm ${!workerId ? 'btn-primary' : ''}`} href="/me">Tất cả</a>
-      {workers.map((w) => <a class={`btn btn-sm ${workerId === w.id ? 'btn-primary' : ''}`} href={`/me?worker=${w.id}`}>{w.name}</a>)}
+    <div class="seg mb-3">
+      <a class={!workerId ? 'on' : ''} href="/me">Tất cả</a>
+      {workers.map((w) => <a class={workerId === w.id ? 'on' : ''} href={`/me?worker=${w.id}`}>{w.name}</a>)}
     </div>
   )}
 
-  <div class="row row-cards">
+  <div class="stack">
     {mine.map((r) => {
       const next = NEXT[r.status];
       return (
-        <div class="col-12" id={`r${r.id}`}>
-          <div class="card">
-            <div class={`card-status-start bg-${statusColor(r.status)}`}></div>
-            <div class="card-header">
-              <div>
-                <h3 class="card-title">{r.title} <span class="badge bg-primary-lt ms-1">Reel {r.variant} · Part {r.part}</span></h3>
-                <div class="text-secondary small">
-                  Page: {r.page ? (r.page_url ? <a href={r.page_url} target="_blank" rel="noopener">{r.page}</a> : <b>{r.page}</b>) : <span class="text-warning">chưa có</span>}
-                  {isAdmin && <> · {r.worker}</>} · <span class={`badge bg-${statusColor(r.status)}-lt`}>{statusLabel(r.status)}</span> {age(r.hours_in_status)}
+        <section class="card" id={`r${r.id}`}>
+          <div class="card-head">
+            <div class="row nowrap grow">
+              <span class={`status-bar sb-${statusColor(r.status)}`}></span>
+              <div class="grow">
+                <div class="row"><h3>{r.title}</h3><span class="badge b-accent">Reel {r.variant} · Part {r.part}</span></div>
+                <div class="row small muted mt-1" style="gap:10px">
+                  <span>Page: {r.page ? (r.page_url ? <a href={r.page_url} target="_blank" rel="noopener">{r.page}</a> : <b style="color:var(--text)">{r.page}</b>) : <span style="color:var(--orange-fg)">chưa có</span>}</span>
+                  {isAdmin && <span>{r.worker}</span>}
+                  <span class={`badge dot b-${statusColor(r.status)}`}>{statusLabel(r.status)}</span>
+                  <span class="faint">{age(r.hours_in_status)}</span>
                 </div>
               </div>
-            </div>
-            <div class="card-body">
-              <div class="row g-3">
-                <div class="col-lg-6">
-                  <label class="form-label d-flex justify-content-between">Prompt Muse / CapCut <button type="button" class="btn btn-sm" data-copy={`#p${r.id}`}><Icon name="copy" /> Copy</button></label>
-                  <div id={`p${r.id}`} class="pre-wrap small font-monospace border rounded p-2" style="max-height:240px;overflow:auto">{r.prompt}</div>
-                </div>
-                <div class="col-lg-6">
-                  <label class="form-label d-flex justify-content-between">Chữ ảnh bìa <button type="button" class="btn btn-sm" data-copy={`#c${r.id}`}><Icon name="copy" /> Copy</button></label>
-                  <div id={`c${r.id}`} class="fw-bold mb-2">{r.cover_text}</div>
-                  <label class="form-label d-flex justify-content-between">Caption <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy</button></label>
-                  <div id={`cap${r.id}`} class="pre-wrap border rounded p-2 mb-2" style="max-height:140px;overflow:auto">{r.caption}</div>
-                  <label class="form-label">Comment đầu tiên</label>
-                  <div class="input-group input-group-sm">
-                    <input id={`m${r.id}`} class="form-control" readonly value={commentText(r.slug)} />
-                    <button type="button" class="btn" data-copy={`#m${r.id}`}><Icon name="copy" /> Copy</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="card-footer d-flex flex-wrap gap-2 align-items-center">
-              {r.status === 'ready' && (
-                <form method="post" class="d-flex gap-2 flex-grow-1">
-                  <input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value="posted" />
-                  <input name="url" type="url" class="form-control" placeholder="Link reel đã đăng: https://www.facebook.com/reel/..." required />
-                  <button class="btn btn-primary text-nowrap"><Icon name="check" /> Đã đăng</button>
-                </form>
-              )}
-              {next && r.status !== 'ready' && (
-                <form method="post"><input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value={next[0]} />
-                  <button class="btn btn-primary">{next[1]}</button></form>
-              )}
-              {r.status === 'posted' && (
-                <form method="post" class="d-flex gap-2 align-items-center">
-                  <input type="hidden" name="action" value="views" /><input type="hidden" name="reel" value={r.id} />
-                  <a href={r.reel_url} target="_blank" rel="noopener" class="small">Reel <Icon name="external" /></a>
-                  <input name="views" inputmode="numeric" class="form-control" style="width:140px" placeholder="View sau 24h" required />
-                  <button class="btn btn-primary text-nowrap">Lưu view</button>
-                  {r.hours_since_post < 24 && <span class="small text-secondary">nên nhập sau {24 - r.hours_since_post} giờ nữa</span>}
-                </form>
-              )}
-              {(r.status === 'todo' || r.status === 'doing') && (
-                <form method="post" class="ms-auto"><input type="hidden" name="action" value="back" /><input type="hidden" name="reel" value={r.id} />
-                  <button class="btn btn-ghost-secondary btn-sm">{isAdmin ? 'Về Chờ làm' : 'Trả reel'}</button></form>
-              )}
             </div>
           </div>
-        </div>
+          <div class="card-body grid g-2">
+            <div class="copybox">
+              <div class="copyhead"><label class="label">Prompt Muse / CapCut</label><button type="button" class="btn btn-sm" data-copy={`#p${r.id}`}><Icon name="copy" /> Copy</button></div>
+              <div id={`p${r.id}`} class="pre mono scroll">{r.prompt}</div>
+            </div>
+            <div class="stack" style="gap:10px">
+              <div class="copybox">
+                <div class="copyhead"><label class="label">Chữ ảnh bìa</label><button type="button" class="btn btn-sm" data-copy={`#c${r.id}`}><Icon name="copy" /> Copy</button></div>
+                <div id={`c${r.id}`} class="cover-text">{r.cover_text}</div>
+              </div>
+              <div class="copybox">
+                <div class="copyhead"><label class="label">Caption</label><button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy</button></div>
+                <div id={`cap${r.id}`} class="pre scroll" style="max-height:140px">{r.caption}</div>
+              </div>
+              <div class="field">
+                <label class="label">Comment đầu tiên</label>
+                <div class="input-group">
+                  <input id={`m${r.id}`} class="input" readonly value={commentText(r.slug)} />
+                  <button type="button" class="btn" data-copy={`#m${r.id}`}><Icon name="copy" /> Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card-foot" style="justify-content:flex-start">
+            {r.status === 'ready' && (
+              <form method="post" class="row nowrap grow">
+                <input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value="posted" />
+                <input name="url" type="url" class="input" placeholder="Dán link reel đã đăng: https://www.facebook.com/reel/..." required />
+                <button class="btn btn-primary" style="height:34px"><Icon name="check" /> Đã đăng</button>
+              </form>
+            )}
+            {next && r.status !== 'ready' && (
+              <form method="post"><input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value={next[0]} />
+                <button class="btn btn-primary">{next[1]} →</button></form>
+            )}
+            {r.status === 'posted' && (
+              <form method="post" class="row nowrap">
+                <input type="hidden" name="action" value="views" /><input type="hidden" name="reel" value={r.id} />
+                <a href={r.reel_url} target="_blank" rel="noopener" class="small">Mở reel ↗</a>
+                <input name="views" inputmode="numeric" class="input" style="width:150px" placeholder="View sau 24 giờ" required />
+                <button class="btn btn-primary">Lưu view</button>
+                {r.hours_since_post < 24 && <span class="small faint">nên nhập sau {24 - r.hours_since_post} giờ nữa</span>}
+              </form>
+            )}
+            {(r.status === 'todo' || r.status === 'doing') && (
+              <form method="post" class="right"><input type="hidden" name="action" value="back" /><input type="hidden" name="reel" value={r.id} />
+                <button class="btn btn-ghost btn-sm">{isAdmin ? 'Về Chờ làm' : 'Trả reel'}</button></form>
+            )}
+          </div>
+        </section>
       );
     })}
-    {!mine.length && <div class="col-12"><div class="empty"><p class="empty-title">Không có reel nào đang chờ</p><p class="empty-subtitle text-secondary">Nhận thêm reel ở danh sách bên dưới.</p></div></div>}
+    {!mine.length && <section class="card"><div class="empty"><div class="strong" style="color:var(--text)">Không có reel nào đang chờ</div><div class="mt-1">Nhận thêm reel ở danh sách bên dưới.</div></div></section>}
 
     {open.length > 0 && (
-      <div class="col-12">
-        <div class="card">
-          <div class="card-header"><h3 class="card-title">Reel chưa có người làm</h3></div>
-          <div class="list-group list-group-flush">
-            {open.map((r) => (
-              <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-                <div class="text-truncate"><span class="badge bg-primary-lt me-1">{r.variant} · P{r.part}</span>{r.title} <span class="text-secondary small">· {r.page ?? 'chưa có Page'}</span></div>
-                <form method="post"><input type="hidden" name="action" value="claim" /><input type="hidden" name="reel" value={r.id} />
-                  <button class="btn btn-sm" disabled={isAdmin && !workerId} title={isAdmin && !workerId ? 'Chọn một worker ở trên trước' : ''}>Nhận</button></form>
-              </div>
-            ))}
-          </div>
+      <section class="card">
+        <div class="card-head"><h3>Reel chưa có người làm</h3><span class="badge">{open.length}</span></div>
+        <div class="list">
+          {open.map((r) => (
+            <div class="row between nowrap">
+              <div class="truncate"><span class="badge b-accent">{r.variant} · P{r.part}</span> <span class="strong">{r.title}</span> <span class="small muted">· {r.page ?? 'chưa có Page'}</span></div>
+              <form method="post"><input type="hidden" name="action" value="claim" /><input type="hidden" name="reel" value={r.id} />
+                <button class="btn btn-sm" disabled={isAdmin && !workerId} title={isAdmin && !workerId ? 'Chọn một worker ở trên trước' : ''}>Nhận</button></form>
+            </div>
+          ))}
         </div>
-      </div>
+      </section>
     )}
   </div>
 </Layout>

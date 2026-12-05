@@ -50,61 +50,58 @@ const parts = preview?.story ? splitParts(preview.story.body) : [];
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 ---
 <Layout title="Dán từ Claude" pretitle="Truyện mới">
-  {error && <div class="alert alert-danger pre-wrap">{error}</div>}
-  <div class="row row-cards">
-    <div class="col-lg-7">
-      <form method="post" enctype="multipart/form-data" class="card">
+  {error && <div class="alert alert-err">{error}</div>}
+  <div class="grid g-7-5">
+    <form method="post" enctype="multipart/form-data" class="card">
+      <div class="card-body stack">
+        <div class="field">
+          <label class="label">Khối nội dung Claude viết · copy cả khối, từ dòng --- đầu tiên</label>
+          <textarea name="text" rows="24" class="textarea mono" required placeholder={'---\ntitle: ...\nslug: ...\ndescription: ...\ngenre: ...\n---\n## Part 1: ...\n...\n=== REEL A ===\nhook: ...\ncover_text: ...\ncaption: ...\nprompt: ...'}>{text}</textarea>
+        </div>
+        <div class="grid g-2">
+          <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={source_url} /></div>
+          <div class="field"><label class="label">Ảnh bìa blog (tuỳ chọn)</label><input type="file" name="cover" accept="image/jpeg,image/png,image/webp" class="input" style="padding-top:5px" /></div>
+        </div>
+      </div>
+      <div class="card-foot">
+        <button name="action" value="preview" class="btn"><Icon name="eye" /> Xem trước</button>
+        <button name="action" value="save" class="btn btn-primary"><Icon name="check" /> Lưu</button>
+      </div>
+    </form>
+
+    {preview ? (
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Xem trước</h3><span class="badge b-accent">{preview.reels.length} reel</span></div>
+        <div class="card-body stack">
+          {preview.story ? (
+            <div>
+              <div class="strong" style="font-size:17px">{preview.story.title}</div>
+              <div class="small faint mt-1">{preview.story.slug} · {preview.story.genre}</div>
+              <p class="muted">{preview.story.description}</p>
+              <div class="row" style="gap:4px">{parts.map((p) => <span class="badge">P{p.n} · {p.title} · {words(p.text)} từ</span>)}</div>
+            </div>
+          ) : <div class="alert alert-info" style="margin:0">Chỉ có reel, sẽ thêm vào truyện “{target?.title}”.</div>}
+          {preview.reels.map((r) => (
+            <div class="copybox">
+              <div class="row"><span class="badge b-accent">{r.variant} · Part {r.part}</span><span class="strong grow">{r.hook || <span style="color:var(--danger)">thiếu hook</span>}</span></div>
+              <div class="small muted mt-1">Ảnh bìa: {r.cover_text || '—'} · Caption {words(r.caption)} từ · Prompt {r.prompt ? `${r.prompt.length} ký tự` : <span style="color:var(--danger)">trống</span>}</div>
+            </div>
+          ))}
+          {!preview.reels.length && <div class="alert alert-warn" style="margin:0">Không có khối “=== REEL A ===”. Có thể lưu truyện rồi dán reel sau.</div>}
+        </div>
+      </section>
+    ) : (
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Cách dùng</h3></div>
         <div class="card-body">
-          <label class="form-label">Khối nội dung Claude viết <span class="form-label-description">copy cả khối, từ dòng --- đầu tiên</span></label>
-          <textarea name="text" rows="22" class="form-control font-monospace" required placeholder={'---\ntitle: ...\nslug: ...\ndescription: ...\ngenre: ...\n---\n## Part 1: ...\n...\n=== REEL A ===\nhook: ...\ncover_text: ...\ncaption: ...\nprompt: ...'}>{text}</textarea>
-          <div class="row g-3 mt-1">
-            <div class="col-md-6"><label class="form-label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="form-control" value={source_url} /></div>
-            <div class="col-md-6"><label class="form-label">Ảnh bìa blog (tuỳ chọn)</label><input type="file" name="cover" accept="image/jpeg,image/png,image/webp" class="form-control" /></div>
-          </div>
+          <ol style="margin:0;padding-left:18px;line-height:1.8">
+            <li>Nhắn Claude trong project: gửi chapter 1 hoặc mô tả reel gốc, nhờ viết truyện + 3 reel.</li>
+            <li>Claude trả về một khối theo định dạng bên trái. Copy cả khối dán vào đây.</li>
+            <li>Bấm <b>Xem trước</b> để kiểm tra số phần và 3 reel, rồi <b>Lưu</b>.</li>
+            <li>Thêm reel cho Part 2 của truyện cũ: dán khối chỉ có <code>slug:</code> và các <code>=== REEL ===</code>.</li>
+          </ol>
         </div>
-        <div class="card-footer d-flex gap-2 justify-content-end">
-          <button name="action" value="preview" class="btn"><Icon name="eye" /> Xem trước</button>
-          <button name="action" value="save" class="btn btn-primary"><Icon name="check" /> Lưu</button>
-        </div>
-      </form>
-    </div>
-    <div class="col-lg-5">
-      {preview ? (
-        <div class="card">
-          <div class="card-header"><h3 class="card-title">Xem trước</h3></div>
-          <div class="card-body">
-            {preview.story ? (
-              <>
-                <div class="h3 mb-1">{preview.story.title}</div>
-                <div class="text-secondary small mb-2">slug: {preview.story.slug} · {preview.story.genre}</div>
-                <p class="text-secondary">{preview.story.description}</p>
-                <div class="d-flex flex-wrap gap-1 mb-3">{parts.map((p) => <span class="badge bg-secondary-lt">P{p.n}: {p.title} · {words(p.text)} từ</span>)}</div>
-              </>
-            ) : <div class="alert alert-info">Chỉ có reel, sẽ thêm vào truyện “{target?.title}”.</div>}
-            <div class="fw-medium mb-1">{preview.reels.length} reel</div>
-            {preview.reels.map((r) => (
-              <div class="border rounded p-2 mb-2">
-                <span class="badge bg-primary-lt me-1">{r.variant}</span><span class="badge bg-secondary-lt me-1">Part {r.part}</span>
-                <b>{r.hook || <span class="text-danger">thiếu hook</span>}</b>
-                <div class="small text-secondary mt-1">Ảnh bìa: {r.cover_text || '—'} · Caption {words(r.caption)} từ · Prompt {r.prompt ? `${r.prompt.length} ký tự` : <span class="text-danger">trống</span>}</div>
-              </div>
-            ))}
-            {!preview.reels.length && <div class="text-warning">Không có khối “=== REEL A ===”. Có thể lưu truyện rồi dán reel sau.</div>}
-          </div>
-        </div>
-      ) : (
-        <div class="card">
-          <div class="card-header"><h3 class="card-title">Cách dùng</h3></div>
-          <div class="card-body">
-            <ol class="mb-0">
-              <li>Nhắn Claude trong project: gửi chapter 1 hoặc mô tả reel gốc, nhờ viết truyện + 3 reel.</li>
-              <li>Claude trả về một khối theo đúng định dạng bên trái. Copy cả khối dán vào đây.</li>
-              <li>Bấm Xem trước để kiểm tra số phần và 3 reel, rồi Lưu.</li>
-              <li>Muốn thêm reel cho Part 2 của truyện cũ: dán khối chỉ có <code>slug:</code> và các <code>=== REEL ===</code>.</li>
-            </ol>
-          </div>
-        </div>
-      )}
-    </div>
+      </section>
+    )}
   </div>
 </Layout>
