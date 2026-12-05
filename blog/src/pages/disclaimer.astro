@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../config';
+---
+<Base title="Disclaimer" description={`Fiction and content disclaimer for ${SITE.name}.`}>
+  <header class="page-head">
+    <h1>Disclaimer</h1>
+    <p class="meta">Last updated: {SITE.legalUpdated}</p>
+  </header>
+  <div class="prose legal">
+    <h2>Fiction</h2>
+    <p>Every story on {SITE.name} is fiction written for entertainment. Characters, names, businesses, places and events are products of imagination or used fictitiously. Any resemblance to actual persons, living or dead, or to actual events is purely coincidental. Stories may be told in the first person; the narrator is a character, not a real person or the author.</p>
+    <h2>Not advice</h2>
+    <p>Stories may involve family conflict, inheritance, marriage, law, money or health. Nothing on the Site is legal, financial, medical or professional advice. Talk to a qualified professional about your own situation.</p>
+    <h2>Mature themes</h2>
+    <p>Some stories deal with betrayal, grief and family conflict. They are intended for adult readers.</p>
+    <h2>How stories are made</h2>
+    <p>Our editors develop story ideas and use AI writing tools to help draft them. Every story is read, edited and approved by a person before it is published. See <a href="/about/">About us</a>.</p>
+    <h2>Advertising</h2>
+    <p>The Site is supported by advertising. Ads are clearly labeled "Advertisement" and are selected by Google and its partners, not by our editors. We do not endorse advertised products. See our <a href="/privacy/">Privacy Policy</a> for how ads use cookies.</p>
+  </div>
+</Base>

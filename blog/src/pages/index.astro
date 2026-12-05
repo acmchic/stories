@@ -4,13 +4,29 @@ import StoryCard from '../components/StoryCard.astro';
 import { getStories } from '../lib/stories';
 import { SITE } from '../config';
 const stories = await getStories();
+const [featured, ...rest] = stories;
+const latest = rest.slice(0, 9);
+const jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE.name, url: Astro.site?.href }];
 ---
-<Base title={SITE.name} description={SITE.tagline} image={stories[0]?.data.cover}>
+<Base title={SITE.name} description={SITE.tagline} image={featured?.data.cover} jsonLd={jsonLd} wide>
   <section class="hero">
     <h1>Stories you can't stop reading.</h1>
-    <p>{SITE.tagline}</p>
+    <p>{SITE.tagline} New chapters, short enough for your coffee break.</p>
   </section>
-  <ul class="cards" id="stories">
-    {stories.map((s, i) => <StoryCard story={s} eager={i === 0} />)}
-  </ul>
+
+  {featured && (
+    <ul class="cards featured-list" aria-label="Featured story">
+      <StoryCard story={featured} eager featured />
+    </ul>
+  )}
+
+  {latest.length > 0 && (
+    <section aria-labelledby="latest">
+      <div class="section-head">
+        <h2 class="section-title" id="latest">Latest stories</h2>
+        <a href="/stories/">See all ({stories.length}) →</a>
+      </div>
+      <ul class="cards grid">{latest.map((s) => <StoryCard story={s} />)}</ul>
+    </section>
+  )}
 </Base>

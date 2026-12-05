@@ -1,0 +1,32 @@
+---
+import Base from '../../layouts/Base.astro';
+import StoryCard from '../../components/StoryCard.astro';
+import { getStories } from '../../lib/stories';
+import { SITE } from '../../config';
+const stories = await getStories();
+const genres = [...new Set(stories.map((s) => s.data.genre))].sort();
+---
+<Base title="All stories" description={`Every story on ${SITE.name}: family, marriage and inheritance drama, told in short parts.`} wide>
+  <header class="page-head">
+    <h1>All stories</h1>
+    <p class="meta">{stories.length} stories · newest first</p>
+  </header>
+  {genres.length > 1 && (
+    <div class="filters" role="group" aria-label="Filter by genre">
+      <button type="button" aria-pressed="true" data-genre="">All</button>
+      {genres.map((g) => <button type="button" aria-pressed="false" data-genre={g}>{g}</button>)}
+    </div>
+  )}
+  <ul class="cards grid" id="story-grid">
+    {stories.map((s, i) => <StoryCard story={s} eager={i < 2} />)}
+  </ul>
+  <script is:inline>
+    // Genre filter: progressive enhancement, every story is in the HTML for crawlers.
+    document.querySelectorAll('.filters button').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('.filters button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      document.querySelectorAll('#story-grid .card').forEach((c) => {
+        c.hidden = !!b.dataset.genre && c.querySelector('.tag').textContent !== b.dataset.genre;
+      });
+    }));
+  </script>
+</Base>

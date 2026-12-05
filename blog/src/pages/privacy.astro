@@ -1,8 +1,76 @@
 ---
 import Base from '../layouts/Base.astro';
 import { SITE } from '../config';
+const host = Astro.site?.host ?? 'this website';
+const mail = SITE.contactEmail;
 ---
-<Base title="Privacy" description={`Privacy – ${SITE.name}`}>
-  <h1 style="margin-top:24px">Privacy</h1>
-  <div class="prose"><p>Placeholder page. AdSense review expects real About, Privacy Policy and Contact pages. Replace this text before applying.</p></div>
+<Base title="Privacy Policy" description={`How ${SITE.name} collects, uses and protects information, including cookies and advertising.`}>
+  <header class="page-head">
+    <h1>Privacy Policy</h1>
+    <p class="meta">Last updated: {SITE.legalUpdated}</p>
+  </header>
+  <div class="prose legal">
+    <p>This Privacy Policy explains what information {SITE.name} ("we", "us") collects when you visit {host} (the "Site"), how it is used, and the choices you have. By using the Site you agree to this policy. If you do not agree, please do not use the Site.</p>
+
+    <nav class="toc" aria-label="On this page">
+      <ol>
+        <li><a href="#collect">Information we collect</a></li>
+        <li><a href="#cookies">Cookies and local storage</a></li>
+        <li><a href="#ads">Advertising and Google AdSense</a></li>
+        <li><a href="#consent">Your consent choices</a></li>
+        <li><a href="#rights">Your privacy rights</a></li>
+        <li><a href="#children">Children's privacy</a></li>
+        <li><a href="#retention">Retention, security and transfers</a></li>
+        <li><a href="#changes">Changes and contact</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="collect">1. Information we collect</h2>
+    <p>We do not ask you to create an account and we do not sell any product on the Site. We collect only:</p>
+    <ul>
+      <li><strong>Technical data</strong> sent automatically by your browser, such as IP address, browser type, device type, pages visited, referring page and the date and time of the visit. Our hosting and security provider (Cloudflare) processes this data to deliver the Site and protect it from abuse.</li>
+      <li><strong>Information you send us</strong>, such as your name, email address and message when you email us.</li>
+      <li><strong>Advertising data</strong> collected by Google and its partners through cookies and similar technologies, described in section 3.</li>
+    </ul>
+    <p>We use this information to run and secure the Site, understand which stories readers enjoy, answer your messages, show advertising that pays for the Site, and comply with the law.</p>
+
+    <h2 id="cookies">2. Cookies and local storage</h2>
+    <p>Cookies are small text files stored on your device. We use:</p>
+    <ul>
+      <li><strong>Strictly necessary storage</strong>: your browser's local storage remembers which parts of a story you have read, so we can show "Continue with Part N". This stays on your device and is never sent to us.</li>
+      <li><strong>Advertising cookies</strong>: set by Google and third-party ad vendors to show ads, limit how often you see the same ad, measure ad performance and, where you allow it, personalize ads.</li>
+      <li><strong>Consent cookies</strong>: remember the privacy choices you make in our consent message.</li>
+    </ul>
+    <p>You can delete or block cookies in your browser settings. Blocking cookies may change the ads you see but will not stop you from reading stories.</p>
+
+    <h2 id="ads">3. Advertising and Google AdSense</h2>
+    <p>We use Google AdSense to show advertisements. In particular:</p>
+    <ul>
+      <li>Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites.</li>
+      <li>Google's use of advertising cookies enables it and its partners to serve ads to our users based on their visit to this Site and/or other sites on the Internet.</li>
+      <li>You may opt out of personalized advertising by visiting <a href="https://www.google.com/settings/ads" rel="noopener">Google Ads Settings</a>. You can also visit <a href="https://www.aboutads.info/choices/" rel="noopener">www.aboutads.info/choices</a> to opt out of some third-party vendors' use of cookies for personalized advertising, or <a href="https://www.youronlinechoices.eu/" rel="noopener">Your Online Choices</a> if you are in Europe.</li>
+      <li>Other third-party vendors and ad networks certified by Google may also serve ads on the Site. The current list of these vendors is shown in our consent message (see section 4), with a link to each vendor's own privacy policy, and Google publishes its list of <a href="https://support.google.com/admanager/answer/9012903" rel="noopener">ad technology providers</a>. You can opt out of a vendor's cookies on that vendor's website, if the vendor offers that option.</li>
+    </ul>
+    <p>Learn more in <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">How Google uses information from sites or apps that use its services</a> and <a href="https://policies.google.com/technologies/ads" rel="noopener">How Google uses cookies in advertising</a>.</p>
+
+    <h2 id="consent">4. Your consent choices</h2>
+    <ul>
+      <li><strong>European Economic Area, United Kingdom and Switzerland</strong>: before any advertising cookies are used, we ask for your consent through a Google-certified consent management platform that follows the IAB Transparency &amp; Consent Framework. If you do not consent, you may still see non-personalized or limited ads.</li>
+      <li><strong>United States</strong>: residents of states with consumer privacy laws (such as California, Colorado, Connecticut, Virginia, Texas and others) can opt out of the "sale" or "sharing" of personal information and of targeted advertising using the <em>Do Not Sell or Share My Personal Information</em> link shown on the Site. We also respect browser-based opt-out signals where the law requires it.</li>
+      <li>You can change or withdraw your choice at any time using the <em>Privacy &amp; cookie choices</em> link in the footer of every page.</li>
+    </ul>
+
+    <h2 id="rights">5. Your privacy rights</h2>
+    <p>Depending on where you live (for example under the GDPR, the UK GDPR or US state privacy laws), you may have the right to access, correct, delete or receive a copy of your personal information, to object to or restrict its processing, to withdraw consent, and to opt out of targeted advertising, sale or sharing. We will not discriminate against you for using these rights. To make a request, email <a href={`mailto:${mail}`}>{mail}</a>. We may need to verify your request, and we will answer within the time required by law. You may also complain to your local data protection authority.</p>
+    <p>Our legal bases under the GDPR are your consent (advertising cookies), our legitimate interests (running and securing the Site, answering messages) and legal obligations.</p>
+
+    <h2 id="children">6. Children's privacy</h2>
+    <p>The Site is intended for adults and is not directed to children under 13 (or under 16 in the EEA and UK). We do not knowingly collect personal information from children. If you believe a child has sent us personal information, contact us and we will delete it.</p>
+
+    <h2 id="retention">7. Retention, security and international transfers</h2>
+    <p>We keep emails you send us for as long as needed to answer them and for our records, and no longer than two years unless the law requires otherwise. Server logs are kept by our hosting provider for a short period for security. Advertising partners keep data according to their own policies. We use reasonable technical measures, including HTTPS encryption, to protect information, but no method of transmission is 100% secure. Our providers may process information in the United States and other countries, using safeguards such as Standard Contractual Clauses where required.</p>
+
+    <h2 id="changes">8. Changes and contact</h2>
+    <p>We may update this policy from time to time. The "Last updated" date at the top shows when it last changed. Questions about this policy or your data: <a href={`mailto:${mail}`}>{mail}</a>, or see our <a href="/contact/">Contact page</a>.</p>
+  </div>
 </Base>

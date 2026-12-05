@@ -13,8 +13,13 @@ interface Props {
   prev?: string;
   next?: string;
   progress?: boolean;
+  /** Wider container for listing pages (home, all stories). Reading pages stay at a comfortable line length. */
+  wide?: boolean;
+  noindex?: boolean;
 }
-const { title, description, image, type = 'website', jsonLd = [], prev, next, progress = false } = Astro.props;
+const { title, description, image, type = 'website', jsonLd = [], prev, next, progress = false, wide = false, noindex = false } = Astro.props;
+const path = Astro.url.pathname;
+const nav = [['/stories/', 'Stories'], ['/about/', 'About'], ['/contact/', 'Contact']];
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const og = image ? await getImage({ src: image, width: 1200, format: 'jpeg', quality: 80 }) : null;
 const ogUrl = og ? new URL(og.src, Astro.site).href : undefined;
@@ -30,12 +35,12 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
     <link rel="canonical" href={canonical} />
     {prev && <link rel="prev" href={new URL(prev, Astro.site).href} />}
     {next && <link rel="next" href={new URL(next, Astro.site).href} />}
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'} />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151413" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#b3261e" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <!-- Open Graph: controls the preview card when a link is shared on Facebook -->
     <meta property="og:site_name" content={SITE.name} />
@@ -51,21 +56,33 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
     {jsonLd.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
   </head>
   <body>
+    <a class="skip" href="#main">Skip to content</a>
     {progress && <div class="progress" aria-hidden="true"></div>}
     <header class="site-header">
-      <div class="wrap">
+      <div class:list={['wrap', { 'wrap-wide': wide }]}>
         <a class="logo" href="/">{SITE.name.split(' ')[0]} <span>{SITE.name.split(' ').slice(1).join(' ')}</span></a>
-        <nav><a href="/#stories">All stories</a></nav>
+        <nav aria-label="Main">
+          {nav.map(([href, label]) => <a href={href} aria-current={path.startsWith(href) ? 'page' : undefined}>{label}</a>)}
+        </nav>
       </div>
     </header>
-    <main class="wrap">
+    <main id="main" class:list={['wrap', { 'wrap-wide': wide }]}>
       <slot />
     </main>
     <footer class="site-footer">
-      <div class="wrap">
-        <p>© {new Date().getFullYear()} {SITE.name}. {SITE.tagline}</p>
-        <p><a href="/about/">About</a><a href="/privacy/">Privacy</a><a href="/contact/">Contact</a></p>
-        <p>All stories are fiction. Names and events are invented.</p>
+      <div class:list={['wrap', { 'wrap-wide': wide }]}>
+        <a class="logo" href="/">{SITE.name.split(' ')[0]} <span>{SITE.name.split(' ').slice(1).join(' ')}</span></a>
+        <p>{SITE.tagline} All stories are fiction. Names, characters and events are invented.</p>
+        <nav class="footer-links" aria-label="Site information">
+          <a href="/stories/">All stories</a>
+          <a href="/about/">About us</a>
+          <a href="/contact/">Contact</a>
+          <a href="/privacy/">Privacy Policy</a>
+          <a href="/terms/">Terms of Use</a>
+          <a href="/disclaimer/">Disclaimer</a>
+          <button type="button" class="linklike" data-privacy-choices hidden>Privacy &amp; cookie choices</button>
+        </nav>
+        <p class="copy">© {new Date().getFullYear()} {SITE.name}</p>
       </div>
     </footer>
     <script is:inline define:vars={{ client: SITE.adsenseClient, slot: SITE.adsenseSlot }}>
@@ -90,6 +107,16 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
             (window.adsbygoogle = window.adsbygoogle || []).push({});
           });
         };
+        // "Privacy & cookie choices": Google's consent tool (AdSense > Privacy & messaging) lets readers
+        // change their choice later. The button only shows once that tool has loaded.
+        window.googlefc = window.googlefc || {};
+        googlefc.callbackQueue = googlefc.callbackQueue || [];
+        googlefc.callbackQueue.push({ CONSENT_API_READY: () => {
+          const b = document.querySelector('[data-privacy-choices]');
+          if (!b || !googlefc.showRevocationMessage) return;
+          b.hidden = false;
+          b.addEventListener('click', () => googlefc.showRevocationMessage());
+        } });
         if (document.readyState === 'complete') setTimeout(fill, 300);
         else addEventListener('load', () => setTimeout(fill, 300));
       }

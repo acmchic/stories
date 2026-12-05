@@ -2,7 +2,28 @@
 import Base from '../layouts/Base.astro';
 import { SITE } from '../config';
 ---
-<Base title="About" description={`About – ${SITE.name}`}>
-  <h1 style="margin-top:24px">About</h1>
-  <div class="prose"><p>Placeholder page. AdSense review expects real About, Privacy Policy and Contact pages. Replace this text before applying.</p></div>
+<Base title="About us" description={`Who we are and how ${SITE.name} makes its stories.`}>
+  <header class="page-head">
+    <h1>About {SITE.name}</h1>
+    <p class="meta">{SITE.tagline}</p>
+  </header>
+  <div class="prose legal">
+    <p>{SITE.name} publishes original drama fiction: the family secrets, inheritance fights, weddings gone wrong and quiet revenge stories people love to read on their phones. Each story is split into short parts, so you can read one in a few minutes and come back for the next.</p>
+    <h2>What we publish</h2>
+    <ul>
+      <li>Original fiction in English, written for adult readers.</li>
+      <li>Complete stories: every story we start has an ending, listed on the story page.</li>
+      <li>Clean, readable pages that work well on a phone, with a limited number of clearly labeled ads.</li>
+    </ul>
+    <h2>How our stories are made</h2>
+    <p>Our small editorial team chooses each story idea and its direction. We use AI writing tools to help draft the text. Every story is then read, edited and approved by a person before publication, and we fix errors when readers point them out. We do not publish real people's private stories, and all characters are invented.</p>
+    <h2>Editorial standards</h2>
+    <ul>
+      <li>No hateful, sexually explicit or graphically violent content.</li>
+      <li>No misleading headlines: the story under a title is the story the title promises.</li>
+      <li>Ads are kept separate from the story and labeled.</li>
+    </ul>
+    <h2>Contact</h2>
+    <p>Feedback, corrections or business enquiries are welcome on our <a href="/contact/">Contact page</a>.</p>
+  </div>
 </Base>
