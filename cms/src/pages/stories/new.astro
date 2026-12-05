@@ -10,11 +10,12 @@ import { parseClaude, splitParts } from '../../lib/story.ts';
 import { addReels, uniqueSlug } from '../../lib/reels.ts';
 import { all } from '../../lib/db.ts';
 import { startStoryJob } from '../../lib/jobs.ts';
+import { MODELS, defaultModel } from '../../lib/claude.ts';
 
 let error = '';
 let text = '', source_url = '';
 let tab = Astro.url.searchParams.get('tab') === 'paste' ? 'paste' : 'write';
-const w: Record<string, string> = { source: '', source_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '' };
+const w: Record<string, string> = { source: '', source_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '', model: defaultModel() };
 let preview: ReturnType<typeof parseClaude> | null = null;
 let target: any = null;
 
@@ -86,7 +87,10 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
             <div class="field"><label class="label">Số từ mỗi phần</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
             <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
           </div>
-          <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={w.source_url} /></div>
+          <div class="grid" style="grid-template-columns:2fr 1fr">
+            <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={w.source_url} /></div>
+            <div class="field"><label class="label">Model</label><select name="model" class="select">{MODELS.map(([v, l]) => <option value={v} selected={v === w.model}>{l}</option>)}</select></div>
+          </div>
           <div class="field"><label class="label">Ghi chú thêm cho Claude (tuỳ chọn)</label><input name="notes" class="input" value={w.notes} placeholder="vd: nhân vật chính là y tá 45 tuổi, kết có hậu" /></div>
         </div>
         <div class="card-foot">

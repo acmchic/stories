@@ -5,10 +5,14 @@ import os from 'node:os';
 
 export type ClaudeResult = { text: string; cost?: number };
 
-export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000): Promise<ClaudeResult> {
+export const MODELS = [['opus', 'Opus (hay nhất)'], ['sonnet', 'Sonnet (nhanh, rẻ lượt hơn)'], ['haiku', 'Haiku (nháp nhanh)']] as const;
+// The CLI's own default model may need extra usage credits, so a model is always passed.
+export const defaultModel = () => process.env.CLAUDE_MODEL || 'opus';
+
+export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel()): Promise<ClaudeResult> {
   const bin = process.env.CLAUDE_BIN || 'claude';
   const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', system];
-  if (process.env.CLAUDE_MODEL) args.push('--model', process.env.CLAUDE_MODEL);
+  args.push('--model', model);
   if (process.env.CLAUDE_EFFORT) args.push('--effort', process.env.CLAUDE_EFFORT);
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
