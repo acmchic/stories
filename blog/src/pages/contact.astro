@@ -1,8 +1,22 @@
 ---
 import Base from '../layouts/Base.astro';
 import { SITE } from '../config';
+const mail = SITE.contactEmail;
 ---
-<Base title="Contact" description={`Contact – ${SITE.name}`}>
-  <h1 style="margin-top:24px">Contact</h1>
-  <div class="prose"><p>Placeholder page. AdSense review expects real About, Privacy Policy and Contact pages. Replace this text before applying.</p></div>
+<Base title="Contact" description={`How to reach the ${SITE.name} team.`}>
+  <header class="page-head">
+    <h1>Contact us</h1>
+    <p class="meta">We usually reply within 2 business days.</p>
+  </header>
+  <div class="prose legal">
+    <p>Email is the fastest way to reach us:</p>
+    <p class="contact-mail"><a class="btn btn-primary" href={`mailto:${mail}`}>{mail}</a></p>
+    <p>Please write to us about:</p>
+    <ul>
+      <li>Feedback on a story, or a typo or error you spotted (include the page link).</li>
+      <li>Privacy requests, such as access to or deletion of your data. See our <a href="/privacy/">Privacy Policy</a>.</li>
+      <li>Copyright concerns. See our <a href="/terms/">Terms of Use</a>.</li>
+      <li>Advertising and business enquiries.</li>
+    </ul>
+  </div>
 </Base>

@@ -51,3 +51,7 @@ export async function exportToBlog(s: { slug: string; title: string; description
   }
   return out;
 }
+
+export const part1Url = (slug: string) => `${blogUrl()}/stories/${slug}/part-1/`;
+/** Text for the first Facebook comment (link to part 1 of the blog story). */
+export const commentText = (slug: string) => `Full story here 👉👉👉👉: ${part1Url(slug)}`;

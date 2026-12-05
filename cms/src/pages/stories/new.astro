@@ -1,170 +1,171 @@
 ---
+// "Viết truyện mới": Claude Code writes in the background (jobs.ts), or paste by hand: one textarea. Claude's block = front matter + "## Part N" story + "=== REEL A ===" sections.
+// A block with only reels (and a slug) adds reels to an existing story, e.g. Part 2 reels.
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { latestTemplates, run } from '../../lib/db.ts';
-import { llmConfig, providerOf, missingConfig, STEPS, STEP_LABEL } from '../../lib/llm.ts';
-import { parseStory } from '../../lib/story.ts';
-import { DEFAULT_CONFIG, startJob, uniqueSlug } from '../../lib/pipeline.ts';
+import { one, run } from '../../lib/db.ts';
+import { parseClaude, splitParts } from '../../lib/story.ts';
+import { addReels, uniqueSlug } from '../../lib/reels.ts';
+import { all } from '../../lib/db.ts';
+import { startStoryJob } from '../../lib/jobs.ts';
+import { MODELS, defaultModel } from '../../lib/claude.ts';
 
-const tpls = Object.fromEntries(['story', 'hooks', 'images', 'video'].map((k) => [k, latestTemplates(k)]));
 let error = '';
-const v: Record<string, string> = {
-  reference: '', description: '', source_url: '', notes: '', genre: 'Family Drama', body: '', 'do.video': '1', 'do.hooks': '', 'do.images': '', publish: '1',
-  parts: String(DEFAULT_CONFIG.parts), words: String(DEFAULT_CONFIG.words), seconds: String(DEFAULT_CONFIG.seconds),
-  aspect: DEFAULT_CONFIG.aspect, resolution: DEFAULT_CONFIG.resolution, seedance: DEFAULT_CONFIG.seedance, variants: String(DEFAULT_CONFIG.variants),
-};
+let text = '', source_url = '';
+let tab = Astro.url.searchParams.get('tab') === 'paste' ? 'paste' : 'write';
+const w: Record<string, string> = { source: '', source_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '', model: defaultModel() };
+let preview: ReturnType<typeof parseClaude> | null = null;
+let target: any = null;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  for (const k of Object.keys(v)) v[k] = String(f.get(k) ?? '').trim();
-  try {
-    if (!v.description && !v.reference && !v.body) throw new Error('Cần dán mô tả reel gốc (hoặc truyện mẫu / truyện có sẵn).');
-    const after = (['hooks', 'images', 'video'] as const).filter((k) => v[`do.${k}`]);
-    // Fail before creating anything when a step that will run has no provider/key
-    const miss = [...(v.body ? [] : ['story']), ...after].map((k) => missingConfig(k)).find(Boolean);
-    if (miss) throw new Error(miss);
-    const cfg = {
-      parts: Number(v.parts) || 8, words: Number(v.words) || 3000, seconds: Math.max(5, Number(v.seconds) || 15),
-      aspect: v.aspect, resolution: v.resolution, seedance: v.seedance || 'Seedance 2.0', variants: Math.min(5, Math.max(1, Number(v.variants) || 3)),
-      tpl: Object.fromEntries(STEPS.map((s) => [s, Number(f.get(`tpl.${s}`)) || 0])),
-      model: Object.fromEntries(STEPS.map((s) => [s, String(f.get(`model.${s}`) ?? '').trim()])),
-      effort: Object.fromEntries(STEPS.map((s) => [s, String(f.get(`effort.${s}`) ?? '')])),
-      publish: !!v.publish,
-    };
-    const pasted = v.body ? parseStory(v.body) : null;
-    const r = run(
-      'INSERT INTO stories (slug, title, description, genre, idea, reference, body, template_id, config_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      `draft-${Date.now()}`, pasted?.title ?? 'Đang viết truyện…', pasted?.description ?? '', v.genre,
-      v.notes ? `${v.description}\n\nGhi chú: ${v.notes}` : v.description, v.reference,
-      pasted?.body ?? '', pasted ? null : cfg.tpl.story || tpls.story[0]?.id, JSON.stringify(cfg));
-    const id = Number(r.lastInsertRowid);
-    run('UPDATE stories SET source_url = ? WHERE id = ?', v.source_url, id);
-
-    const img = f.get('cover') as File | null;
-    if (img && img.size) {
-      if (!/^image\/(jpeg|png|webp)$/.test(img.type)) throw new Error('Ảnh bìa phải là JPG, PNG hoặc WebP');
-      await fs.mkdir('data/covers', { recursive: true });
-      const file = path.resolve('data/covers', `${id}${img.type === 'image/png' ? '.png' : img.type === 'image/webp' ? '.webp' : '.jpg'}`);
-      await fs.writeFile(file, Buffer.from(await img.arrayBuffer()));
-      run('UPDATE stories SET cover = ? WHERE id = ?', file, id);
+  if (f.get('action') === 'write') {
+    for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
+    if (!w.source) error = 'Dán mô tả reel gốc hoặc chapter 1 của truyện mẫu';
+    else {
+      const id = startStoryJob({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+      return Astro.redirect(`/jobs/${id}`);
     }
-    if (pasted) {
-      run('UPDATE stories SET slug = ? WHERE id = ?', uniqueSlug(pasted.title, id), id);
-      if (pasted.versions.length) run('UPDATE stories SET hooks_json = ? WHERE id = ?', JSON.stringify({ hooks: pasted.versions.map((x) => x.hook), captions: pasted.versions.map((x) => x.summary) }), id);
-      if (after.length || cfg.publish) startJob(id, [...(cfg.publish ? ['publish'] : []), ...after], 1, true);
-    } else {
-      startJob(id, ['story', ...after], 1, true);
+  }
+  if (f.get('action') !== 'write') tab = 'paste';
+  text = String(f.get('text') ?? '');
+  source_url = String(f.get('source_url') ?? '').trim();
+  if (tab === 'paste') try {
+    preview = parseClaude(text);
+    target = preview.slug ? one('SELECT id, title FROM stories WHERE slug = ?', preview.slug) : null;
+    if (!preview.story && !target) throw new Error(`Chỉ có khối reel nhưng không tìm thấy truyện có slug “${preview.slug || '(trống)'}”. Thêm "slug:" của truyện vào đầu khối.`);
+    if (f.get('action') === 'save') {
+      let id: number;
+      if (preview.story) {
+        const s = preview.story;
+        const r = run('INSERT INTO stories (slug, title, description, genre, body, source_url) VALUES (?, ?, ?, ?, ?, ?)',
+          `draft-${Date.now()}`, s.title, s.description, s.genre, s.body, source_url);
+        id = Number(r.lastInsertRowid);
+        run('UPDATE stories SET slug = ? WHERE id = ?', uniqueSlug(s.slug || s.title, id), id);
+        const img = f.get('cover') as File | null;
+        if (img && img.size) {
+          if (!/^image\/(jpeg|png|webp)$/.test(img.type)) throw new Error('Ảnh bìa phải là JPG, PNG hoặc WebP');
+          await fs.mkdir('data/covers', { recursive: true });
+          const file = path.resolve('data/covers', `${id}.${img.type.split('/')[1].replace('jpeg', 'jpg')}`);
+          await fs.writeFile(file, Buffer.from(await img.arrayBuffer()));
+          run('UPDATE stories SET cover = ? WHERE id = ?', file, id);
+        }
+      } else id = target.id;
+      addReels(id, preview.reels);
+      return Astro.redirect(`/stories/${id}?ok=${preview.story ? 'new' : 'reels'}`);
     }
-    return Astro.redirect(`/stories/${id}`);
   } catch (e: any) {
     error = e.message;
   }
 }
-const models = (s: string) => providerOf(llmConfig(s).base_url)?.models ?? [];
+const jobs = all(`SELECT j.*, s.title FROM jobs j LEFT JOIN stories s ON s.id = j.story_id ORDER BY j.id DESC LIMIT 8`);
+const JOB: Record<string, [string, string]> = { running: ['Đang viết', 'blue'], done: ['Xong', 'green'], error: ['Lỗi', 'red'] };
+const parts = preview?.story ? splitParts(preview.story.body) : [];
+const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 ---
-<Layout title="Tạo truyện" pretitle="Reel hay → truyện 8 chương + kịch bản video chương 1">
-  {error && <div class="alert alert-danger pre-wrap">{error}{error.includes('Cài đặt') && <> <a href="/settings" class="alert-link">Mở Cài đặt →</a></>}</div>}
-  <form method="post" enctype="multipart/form-data">
-    <div class="row row-cards">
-      <div class="col-lg-8">
-        <div class="card mb-3">
-          <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> Reel gốc trên Facebook</h3></div>
-          <div class="card-body">
-            <label class="form-label required">Mô tả reel gốc <span class="form-label-description">reel hay, nhiều comment</span></label>
-            <textarea name="description" rows="10" class="form-control" placeholder="Dán phần mô tả (caption) của reel…" autofocus>{v.description}</textarea>
-            <div class="row g-3 mt-0">
-              <div class="col-md-6"><label class="form-label">Link reel gốc</label><input name="source_url" type="url" class="form-control" value={v.source_url} placeholder="https://www.facebook.com/reel/…" /></div>
-              <div class="col-md-6"><label class="form-label">Ghi chú cho AI</label><input name="notes" class="form-control" value={v.notes} placeholder="vd: đổi bối cảnh sang Texas, thêm twist luật sư" /></div>
-            </div>
+<Layout title="Viết truyện mới" pretitle="Truyện">
+  {error && <div class="alert alert-err">{error}</div>}
+  <div class="seg mb-3">
+    <a class={tab === 'write' ? 'on' : ''} href="/stories/new">Viết bằng Claude</a>
+    <a class={tab === 'paste' ? 'on' : ''} href="/stories/new?tab=paste">Dán thủ công</a>
+  </div>
+
+  {tab === 'write' ? (
+    <div class="grid g-7-5">
+      <form method="post" class="card">
+        <input type="hidden" name="action" value="write" />
+        <div class="card-body stack">
+          <div class="field">
+            <label class="label">Mô tả reel gốc hoặc chapter 1 của truyện mẫu</label>
+            <textarea name="source" rows="12" class="textarea" required placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu…">{w.source}</textarea>
+            <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 3 reel cho Part 1.</div>
           </div>
+          <div class="grid g-3">
+            <div class="field"><label class="label">Số phần</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>
+            <div class="field"><label class="label">Số từ mỗi phần</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
+            <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
+          </div>
+          <div class="grid" style="grid-template-columns:2fr 1fr">
+            <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={w.source_url} /></div>
+            <div class="field"><label class="label">Model</label><select name="model" class="select">{MODELS.map(([v, l]) => <option value={v} selected={v === w.model}>{l}</option>)}</select></div>
+          </div>
+          <div class="field"><label class="label">Ghi chú thêm cho Claude (tuỳ chọn)</label><input name="notes" class="input" value={w.notes} placeholder="vd: nhân vật chính là y tá 45 tuổi, kết có hậu" /></div>
         </div>
-        <div class="card">
-          <div class="card-body">
-            <details>
-              <summary class="fw-medium">Tuỳ chọn thêm: truyện mẫu, ảnh bìa, thể loại, dán truyện có sẵn</summary>
-              <label class="form-label mt-3">Nội dung truyện mẫu (nếu có)</label>
-              <textarea name="reference" rows="6" class="form-control" placeholder="Không bắt buộc">{v.reference}</textarea>
-              <div class="row g-3 mt-0">
-                <div class="col-md-6"><label class="form-label">Ảnh bìa blog</label><input type="file" name="cover" accept="image/jpeg,image/png,image/webp" class="form-control" />
-                  <div class="form-hint">Có thể cắt 1 khung từ reel. Bỏ trống thì blog tự tạo bìa.</div></div>
-                <div class="col-md-6"><label class="form-label">Thể loại</label><input name="genre" class="form-control" value={v.genre} /></div>
+        <div class="card-foot">
+          <span class="small faint grow">Chạy bằng Claude Code trên máy này, thường mất 3–10 phút.</span>
+          <button class="btn btn-primary" data-wait="Đang gửi…"><Icon name="sparkles" /> Viết truyện</button>
+        </div>
+      </form>
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Lần viết gần đây</h3></div>
+        <div class="list">
+          {jobs.map((j) => (
+            <a href={j.status === 'done' && j.story_id ? `/stories/${j.story_id}` : `/jobs/${j.id}`}>
+              <div class="row between nowrap">
+                <span class="truncate strong">{j.title ?? (j.kind === 'reels' ? 'Viết reel' : JSON.parse(j.input_json).source?.slice(0, 50) + '…')}</span>
+                <span class={`badge dot b-${JOB[j.status][1]}`}>{JOB[j.status][0]}</span>
               </div>
-              <label class="form-label mt-3">Dán truyện đã viết sẵn (bỏ qua bước viết)</label>
-              <div class="form-hint mb-2">Dòng đầu là tên truyện, mỗi phần bắt đầu bằng <code>Part 1 - Tên phần</code>.</div>
-              <textarea name="body" rows="8" class="form-control font-monospace">{v.body}</textarea>
-            </details>
-          </div>
+              <div class="small faint">{j.kind === 'reels' ? `Reel Part ${JSON.parse(j.input_json).part}` : 'Truyện + 3 reel'} · {j.created_at.slice(5, 16)}</div>
+            </a>
+          ))}
+          {!jobs.length && <div class="muted">Chưa có lần viết nào.</div>}
         </div>
-      </div>
-
-      <div class="col-lg-4">
-        <div class="card mb-3">
-          <div class="card-header"><h3 class="card-title">Truyện</h3></div>
-          <div class="card-body">
-            <label class="form-label">Prompt viết truyện</label>
-            <select name="tpl.story" class="form-select">{tpls.story.map((t) => <option value={t.id}>{t.name} (v{t.version})</option>)}</select>
-            <div class="row g-2 mt-1">
-              <div class="col-6"><label class="form-label">Số chương</label><input name="parts" type="number" min="1" max="12" class="form-control" value={v.parts} /></div>
-              <div class="col-6"><label class="form-label">Từ / chương</label><input name="words" type="number" min="300" max="5000" step="100" class="form-control" value={v.words} /></div>
-            </div>
-            <div class="form-hint">Prompt all-in-one tự cố định 8–10 phần ~2000 từ.</div>
-          </div>
-        </div>
-        <div class="card mb-3">
-          <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> Cấu hình video</h3></div>
-          <div class="card-body">
-            <div class="row g-2">
-              <div class="col-6"><label class="form-label">Số giây</label><input name="seconds" type="number" min="5" max="120" class="form-control" value={v.seconds} /></div>
-              <div class="col-6"><label class="form-label">Khung hình</label>
-                <select name="aspect" class="form-select">{['9:16', '16:9', '1:1'].map((a) => <option selected={a === v.aspect}>{a}</option>)}</select></div>
-              <div class="col-6"><label class="form-label">Độ phân giải</label>
-                <select name="resolution" class="form-select">{['480p', '720p', '1080p'].map((a) => <option selected={a === v.resolution}>{a}</option>)}</select></div>
-              <div class="col-6"><label class="form-label">Số biến thể</label><input name="variants" type="number" min="1" max="5" class="form-control" value={v.variants} /></div>
-              <div class="col-12"><label class="form-label">Model video</label><input name="seedance" class="form-control" value={v.seedance} /></div>
-            </div>
-            <div class="form-hint">Trên 15 giây: prompt tự chia thành nhiều đoạn 15s nối tiếp.</div>
-          </div>
-        </div>
-        <div class="card mb-3">
-          <div class="card-header"><h3 class="card-title">Sau khi viết truyện, AI làm tiếp</h3></div>
-          <div class="card-body">
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="do.video" value="1" checked={!!v['do.video']} /><span class="form-check-label">Kịch bản video chương 1 (reels) <span class="badge bg-green-lt">mặc định</span></span></label>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="do.hooks" value="1" checked={!!v['do.hooks']} /><span class="form-check-label">3 hook + tóm tắt (caption)</span></label>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="publish" value="1" checked={!!v.publish} /><span class="form-check-label">Tự động đăng lên blog <span class="badge bg-green-lt">mặc định</span></span></label>
-            <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="do.images" value="1" checked={!!v['do.images']} /><span class="form-check-label">Prompt ảnh poster + tham chiếu</span></label>
-            <div class="form-hint mt-2">Bỏ chọn thì vẫn tạo được sau ở trang truyện.</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-12">
-        <div class="card">
-          <div class="card-header"><h3 class="card-title">Nâng cao: prompt mẫu, model và effort cho từng bước</h3></div>
-          <div class="table-responsive">
-            <table class="table table-vcenter card-table">
-              <thead><tr><th>Bước</th><th>Prompt mẫu</th><th>Model (trống = theo Cài đặt)</th><th>Effort</th></tr></thead>
-              <tbody>
-                {STEPS.map((s) => (
-                  <tr>
-                    <td class="fw-medium text-nowrap">{STEP_LABEL[s]}</td>
-                    <td>{s === 'story' ? <span class="text-secondary small">chọn ở khung “Truyện”</span> :
-                      <select name={`tpl.${s}`} class="form-select form-select-sm">{tpls[s].map((t) => <option value={t.id}>{t.name} (v{t.version})</option>)}</select>}</td>
-                    <td><input name={`model.${s}`} list={`m-${s}`} class="form-control form-control-sm" placeholder={llmConfig(s).model || 'chưa cấu hình'} />
-                      <datalist id={`m-${s}`}>{models(s).map((m) => <option value={m} />)}</datalist></td>
-                    <td><select name={`effort.${s}`} class="form-select form-select-sm">
-                      <option value="">Theo Cài đặt</option>{['low', 'medium', 'high'].map((e) => <option value={e}>{e}</option>)}</select></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
-    <div class="mt-3 text-end">
-      <button class="btn btn-primary btn-lg" data-wait="Đang bắt đầu…"><Icon name="sparkles" /> Tạo truyện + kịch bản video</button>
-    </div>
-  </form>
+  ) : (
+  <div class="grid g-7-5">
+    <form method="post" enctype="multipart/form-data" class="card">
+      <div class="card-body stack">
+        <div class="field">
+          <label class="label">Khối nội dung Claude viết · copy cả khối, từ dòng --- đầu tiên</label>
+          <textarea name="text" rows="24" class="textarea mono" required placeholder={'---\ntitle: ...\nslug: ...\ndescription: ...\ngenre: ...\n---\n## Part 1: ...\n...\n=== REEL A ===\nhook: ...\ncover_text: ...\ncaption: ...\nprompt: ...'}>{text}</textarea>
+        </div>
+        <div class="grid g-2">
+          <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={source_url} /></div>
+          <div class="field"><label class="label">Ảnh bìa blog (tuỳ chọn)</label><input type="file" name="cover" accept="image/jpeg,image/png,image/webp" class="input" style="padding-top:5px" /></div>
+        </div>
+      </div>
+      <div class="card-foot">
+        <button name="action" value="preview" class="btn"><Icon name="eye" /> Xem trước</button>
+        <button name="action" value="save" class="btn btn-primary"><Icon name="check" /> Lưu</button>
+      </div>
+    </form>
+    {preview ? (
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Xem trước</h3><span class="badge b-accent">{preview.reels.length} reel</span></div>
+        <div class="card-body stack">
+          {preview.story ? (
+            <div>
+              <div class="strong" style="font-size:17px">{preview.story.title}</div>
+              <div class="small faint mt-1">{preview.story.slug} · {preview.story.genre}</div>
+              <p class="muted">{preview.story.description}</p>
+              <div class="row" style="gap:4px">{parts.map((p) => <span class="badge">P{p.n} · {p.title} · {words(p.text)} từ</span>)}</div>
+            </div>
+          ) : <div class="alert alert-info" style="margin:0">Chỉ có reel, sẽ thêm vào truyện “{target?.title}”.</div>}
+          {preview.reels.map((r) => (
+            <div class="copybox">
+              <div class="row"><span class="badge b-accent">{r.variant} · Part {r.part}</span><span class="strong grow">{r.hook || <span style="color:var(--danger)">thiếu hook</span>}</span></div>
+              <div class="small muted mt-1">Ảnh bìa: {r.cover_text || '—'} · Caption {words(r.caption)} từ · Prompt {r.prompt ? `${r.prompt.length} ký tự` : <span style="color:var(--danger)">trống</span>}</div>
+            </div>
+          ))}
+          {!preview.reels.length && <div class="alert alert-warn" style="margin:0">Không có khối “=== REEL A ===”. Có thể lưu truyện rồi dán reel sau.</div>}
+        </div>
+      </section>
+    ) : (
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Cách dùng</h3></div>
+        <div class="card-body">
+          <ol style="margin:0;padding-left:18px;line-height:1.8">
+            <li>Dùng khi đã có sẵn truyện (Claude trong project, hoặc lần viết bị lỗi định dạng).</li>
+            <li>Claude trả về một khối theo định dạng bên trái. Copy cả khối dán vào đây.</li>
+            <li>Bấm <b>Xem trước</b> để kiểm tra số phần và 3 reel, rồi <b>Lưu</b>.</li>
+            <li>Thêm reel cho Part 2 của truyện cũ: dán khối chỉ có <code>slug:</code> và các <code>=== REEL ===</code>.</li>
+          </ol>
+        </div>
+      </section>
+    )}
+  </div>
+  )}
 </Layout>

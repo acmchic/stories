@@ -28,9 +28,29 @@ const jsonLd = [{
     <Image src={story.data.cover} alt={story.data.title} widths={[400, 680, 1000]} sizes="(min-width: 720px) 644px, 100vw" loading="eager" fetchpriority="high" format="webp" quality={70} />
   </div>
   <p class="prose">{story.data.description}</p>
-  <div class="pager"><a class="btn btn-primary" href={partUrl(story.id, 1)}>Start reading Part 1 →</a></div>
+  <div class="pager" id="resume" data-story={story.id} data-total={parts.length}>
+    <a class="btn btn-primary" href={partUrl(story.id, 1)}>Start reading Part 1 →</a>
+  </div>
   <h2 class="section-title">All parts</h2>
   <ol class="part-list">
-    {parts.map((p) => <li><a href={partUrl(story.id, p.data.part)}><b>Part {p.data.part}</b><span>{p.data.title}</span></a></li>)}
+    {parts.map((p) => (
+      <li><a href={partUrl(story.id, p.data.part)} data-part={p.data.part}>
+        <b>Part {p.data.part}</b><span>{p.data.title}</span><small>{readMinutes(p.data.words)} min</small>
+      </a></li>
+    ))}
   </ol>
+  <script is:inline>
+    // Returning reader: offer the next unread part (marks are written by the chapter drawer).
+    try {
+      const box = document.getElementById('resume'), id = box.dataset.story, total = +box.dataset.total;
+      const read = new Set(JSON.parse(localStorage.getItem('read:' + id) || '[]'));
+      document.querySelectorAll('.part-list [data-part]').forEach((a) => read.has(+a.dataset.part) && a.classList.add('read'));
+      if (read.size) {
+        const next = [...Array(total)].map((_, i) => i + 1).find((n) => !read.has(n));
+        const btn = box.querySelector('a');
+        if (next) { btn.href = '/stories/' + id + '/part-' + next + '/'; btn.textContent = 'Continue with Part ' + next + ' →'; }
+        else btn.textContent = 'Read again from Part 1 →';
+      }
+    } catch {}
+  </script>
 </Base>

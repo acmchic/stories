@@ -1,0 +1,4 @@
+deploy.env
+.wrangler/
+.DS_Store
+.astro/

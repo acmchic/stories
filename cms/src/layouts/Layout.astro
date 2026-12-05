@@ -1,18 +1,20 @@
 ---
-// Tabler "vertical" layout: dark sidebar + page header + body. CSS/JS bundled from node_modules.
-import '@tabler/core/dist/css/tabler.min.css';
+// App shell: light sidebar + page title + content. Styles: src/styles/app.css (no UI framework).
+import '../styles/app.css';
 import Icon from '../components/Icon.astro';
 
-const { title, pretitle = 'Story CMS' } = Astro.props;
+const { title, pretitle = '' } = Astro.props;
 const here = Astro.url.pathname;
-const nav = [
-  ['/', 'Dashboard', 'home'],
-  ['/stories', 'Truyện', 'book'],
-  ['/stories/new', 'Tạo truyện', 'pencil-plus'],
-  ['/templates', 'Hook & Prompt', 'template'],
-  ['/posts', 'Nhật ký đăng', 'list-check'],
-  ['/settings', 'Cài đặt', 'settings'],
-];
+const user = Astro.locals.user;
+const nav = user?.role === 'worker'
+  ? [['/me', 'Việc của tôi', 'list-check']]
+  : [
+      ['/', 'Bảng việc', 'home'],
+      ['/stories/new', 'Viết truyện mới', 'sparkles'],
+      ['/stories', 'Truyện', 'book'],
+      ['/me', 'Việc của worker', 'list-check'],
+      ['/pages', 'Pages & báo cáo', 'users'],
+    ];
 const active = (h: string) =>
   h === '/' ? here === '/' : h === '/stories' ? here === '/stories' || /^\/stories\/\d+/.test(here) : here.startsWith(h);
 ---
@@ -21,73 +23,50 @@ const active = (h: string) =>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <title>{title} · Story CMS</title>
   <slot name="head" />
-  <script is:inline>document.documentElement.setAttribute('data-bs-theme', localStorage.getItem('theme') || 'light');</script>
+  <script is:inline>document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');</script>
 </head>
 <body>
-  <div class="page">
-    <aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
-      <div class="container-fluid">
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" aria-expanded="false" aria-label="Menu">
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="navbar-brand navbar-brand-autodark">
-          <a href="/" class="text-reset text-decoration-none d-flex align-items-center gap-2">
-            <span class="avatar avatar-sm bg-red text-white"><Icon name="book" /></span> Story CMS
-          </a>
-        </div>
-        <div class="navbar-nav flex-row d-lg-none">
-          <a href="/logout" class="nav-link px-2" title="Đăng xuất"><Icon name="logout" /></a>
-        </div>
-        <div class="collapse navbar-collapse" id="sidebar-menu">
-          <ul class="navbar-nav pt-lg-3">
-            {nav.map(([h, label, icon]) => (
-              <li class={`nav-item ${active(h) ? 'active' : ''}`}>
-                <a class="nav-link" href={h}>
-                  <span class="nav-link-icon d-md-none d-lg-inline-block"><Icon name={icon} /></span>
-                  <span class="nav-link-title">{label}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
+  <div class="shell">
+    <aside class="side">
+      <a href={user?.role === 'worker' ? '/me' : '/'} class="brand" style="text-decoration:none"><span class="brand-mark"><Icon name="book" /></span> Story CMS</a>
+      {nav.map(([h, label, icon]) => (
+        <a class={`nav-link ${active(h) ? 'active' : ''}`} href={h}><Icon name={icon} /> {label}</a>
+      ))}
+      <div class="side-foot">
+        <span class="truncate">{user?.name}</span>
+        <span class="row nowrap" style="gap:2px">
+          <button type="button" class="btn btn-ghost btn-sm btn-icon" data-theme-toggle title="Sáng / tối"><Icon name="moon" /></button>
+          <a href="/logout" class="btn btn-ghost btn-sm btn-icon" title="Đăng xuất"><Icon name="logout" /></a>
+        </span>
       </div>
     </aside>
 
-    <div class="page-wrapper">
-      <div class="page-header d-print-none">
-        <div class="container-xl">
-          <div class="row g-2 align-items-center">
-            <div class="col">
-              <div class="page-pretitle">{pretitle}</div>
-              <h2 class="page-title">{title}</h2>
-            </div>
-            <div class="col-auto ms-auto d-flex gap-2 align-items-center">
-              <slot name="actions" />
-              <button type="button" class="btn btn-icon btn-ghost-secondary" data-theme-toggle title="Sáng / tối">
-                <span class="theme-dark-only"><Icon name="sun" /></span><span class="theme-light-only"><Icon name="moon" /></span>
-              </button>
-              <a href="/logout" class="btn btn-icon btn-ghost-secondary d-none d-lg-inline-flex" title="Đăng xuất"><Icon name="logout" /></a>
-            </div>
-          </div>
+    <div class="main">
+      <nav class="mobile-nav">
+        {nav.map(([h, label, icon]) => <a class={`nav-link ${active(h) ? 'active' : ''}`} href={h}><Icon name={icon} /> {label}</a>)}
+        <a href="/logout" class="nav-link"><Icon name="logout" /></a>
+      </nav>
+      <header class="topbar">
+        <div class="grow">
+          {pretitle && <div class="eyebrow">{pretitle}</div>}
+          <h1 class="truncate">{title}</h1>
         </div>
-      </div>
-      <div class="page-body">
-        <div class="container-xl">
-          <slot />
-        </div>
-      </div>
+        <div class="row"><slot name="actions" /></div>
+      </header>
+      <main class="content"><slot /></main>
     </div>
   </div>
 
   <script>
-    import '@tabler/core/dist/js/tabler.min.js';
-
     const root = document.documentElement;
     document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-      const t = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-bs-theme', t);
+      const t = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', t);
       localStorage.setItem('theme', t);
     });
 
@@ -98,25 +77,16 @@ const active = (h: string) =>
       const el = document.querySelector<HTMLElement & { value?: string }>(b.dataset.copy!)!;
       navigator.clipboard.writeText(el.value ?? el.innerText);
       const html = b.innerHTML;
-      b.classList.add('btn-success');
+      b.classList.add('copied');
       b.textContent = 'Đã copy ✓';
-      setTimeout(() => { b.innerHTML = html; b.classList.remove('btn-success'); }, 1500);
+      setTimeout(() => { b.innerHTML = html; b.classList.remove('copied'); }, 1500);
     });
 
-    // Slow LLM / build forms: disable the button and show a spinner
+    // Slow forms (blog build): disable the button and show progress text
     document.addEventListener('submit', (e) => {
       const b = (e as SubmitEvent).submitter as HTMLButtonElement | null;
-      if (b?.dataset.wait) setTimeout(() => {
-        b.disabled = true;
-        b.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${b.dataset.wait}`;
-      });
+      if (b?.dataset.wait) setTimeout(() => { b.disabled = true; b.textContent = b.dataset.wait!; });
     });
   </script>
 </body>
 </html>
-<style is:global>
-  [data-theme-toggle] span { display: inline-flex; }
-  [data-bs-theme='dark'] .theme-light-only, [data-bs-theme='light'] .theme-dark-only { display: none; }
-  textarea.font-monospace { font-size: 13px; }
-  .pre-wrap { white-space: pre-wrap; }
-</style>

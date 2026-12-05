@@ -1,8 +1,5 @@
 // Pure helpers (no DB), covered by story.test.ts.
 
-export const fill = (tpl: string, vars: Record<string, string | number>) =>
-  tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
-
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'story';
@@ -24,65 +21,14 @@ export function parseStory(text: string) {
   PART_RE.lastIndex = 0;
   const first = PART_RE.exec(src);
   PART_RE.lastIndex = 0;
-  if (!first) throw new Error('Không tìm thấy tiêu đề phần "Part 1 - …" trong câu trả lời của model');
+  if (!first) throw new Error('Không tìm thấy tiêu đề phần "Part 1 - …" trong nội dung đã dán');
   const head = src.slice(0, first.index);
   const title = clean(head.match(/^\W*TITLE:?\**:?\s*(.+)$/im)?.[1] ?? head.split('\n').map(clean).find((l) => l && !/^(sure|here|okay|block|description)/i.test(l)) ?? '');
   let description = clean(head.match(/^\W*DESCRIPTION:?\**:?\s*(.+)$/im)?.[1] ?? '');
   const body = src.slice(first.index).replace(PART_RE, (_m, n, t) => `## Part ${n}: ${clean(t ?? '') || `Part ${n}`}`).trim();
-  if (!title) throw new Error('Không tìm thấy tên truyện (dòng đầu tiên) trong câu trả lời của model');
+  if (!title) throw new Error('Không tìm thấy tên truyện (dòng đầu tiên) trong nội dung đã dán');
   if (!description) description = (splitParts(body)[0]?.text.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ') ?? '').slice(0, 220);
-  // All-in-one docs prompt: blocks after the story are "hook line + summary"
-  const extra = blocks.filter((b) => b !== src);
-  const versions = extra.length ? extra.map(hookVersion).filter((v) => v.hook) : [];
-  return { title, description, body, versions };
-}
-
-const hookVersion = (b: string) => {
-  const lines = b.split('\n');
-  const i = lines.findIndex((l) => clean(l));
-  return { hook: clean(lines[i] ?? '').replace(/^(\d+\.|hook\s*\d*\s*:)\s*/i, ''), summary: lines.slice(i + 1).join('\n').trim() };
-};
-
-/** "=== LABEL n ===" sections, e.g. VIDEO / VERSION / REFERENCE / POSTER. Returns {label, n, text}. */
-export function sections(text: string) {
-  text = text.replace(/<think>[\s\S]*?<\/think>/g, '');
-  const parts = text.split(/^[ \t]*\**={2,}[ \t]*([A-Z]+)(?:[ \t]+(\d+))?[ \t]*={2,}\**[ \t]*$/m);
-  const out: { label: string; n: number; text: string }[] = [];
-  for (let i = 1; i < parts.length; i += 3) out.push({ label: parts[i], n: Number(parts[i + 1] ?? 0), text: unfence(parts[i + 2]) });
-  return out;
-}
-const unfence = (t: string) => { const b = codeBlocks(t); return (b.length === 1 ? b[0] : t).trim(); };
-
-/** Hook step reply → [{hook, summary}] (=== VERSION n === sections, else code blocks). */
-export function parseHookVersions(text: string) {
-  const s = sections(text).filter((x) => x.label === 'VERSION');
-  const v = (s.length ? s.map((x) => x.text) : codeBlocks(text)).map(hookVersion).filter((x) => x.hook);
-  if (!v.length) throw new Error('Model không trả về hook theo định dạng "=== VERSION n ==="');
-  return v;
-}
-
-/** Video step reply → prompt per video variant (=== VIDEO n ===, else code blocks, else whole text). */
-export function parseVideos(text: string) {
-  const s = sections(text).filter((x) => x.label === 'VIDEO').map((x) => x.text);
-  if (s.length) return s;
-  const b = codeBlocks(text);
-  return b.length ? b : [text.replace(/<think>[\s\S]*?<\/think>/g, '').trim()];
-}
-
-/** Images step reply → {poster, refs[]} */
-export function parseImages(text: string) {
-  const s = sections(text);
-  const poster = s.find((x) => x.label === 'POSTER')?.text ?? '';
-  const refs = s.filter((x) => x.label === 'REFERENCE').map((x) => x.text);
-  if (!poster && !refs.length) throw new Error('Model không trả về "=== POSTER ===" / "=== REFERENCE n ==="');
-  return { poster, refs };
-}
-
-/** Seedance clips are max 15 s: longer videos are written as consecutive 15 s segments. */
-export function durationRule(seconds: number) {
-  const n = Math.ceil(seconds / 15);
-  if (n <= 1) return `Total length ${seconds} s, at most 4 shots.`;
-  return `Total length ${seconds} s but each clip is max 15 s: split every video into ${n} consecutive segments labelled "SEGMENT 1/${n}" … "SEGMENT ${n}/${n}" (the last one ${seconds - 15 * (n - 1)} s). Each segment is a complete standalone prompt that repeats the same character/continuity block, has at most 4 shots with timestamps starting at 0 s, and continues exactly where the previous segment ended. Only the last segment ends on the cliffhanger.`;
+  return { title, description, body };
 }
 
 export function splitParts(body: string) {
@@ -90,34 +36,6 @@ export function splitParts(body: string) {
   const parts = [];
   for (let j = 1; j < c.length; j += 3) parts.push({ n: Number(c[j]), title: c[j + 1].trim(), text: c[j + 2].trim() });
   return parts;
-}
-
-/** Strip <think> blocks and markdown fences, return first JSON object. */
-export function parseJson(text: string) {
-  const s = text.replace(/<think>[\s\S]*?<\/think>/g, '');
-  const a = s.indexOf('{'), b = s.lastIndexOf('}');
-  if (a < 0 || b < a) throw new Error('Model did not return JSON');
-  return JSON.parse(s.slice(a, b + 1));
-}
-
-const ts = (sec: number) => {
-  const ms = Math.round(sec * 1000);
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`;
-};
-
-/** CapCut-importable SRT: each shot's subtitle lines spread evenly over its duration. */
-export function toSrt(shots: { seconds?: number; voiceover?: string; subtitles?: string[] }[]) {
-  const out: string[] = [];
-  let n = 1, t = 0;
-  for (const s of shots) {
-    const dur = Number(s.seconds) || 15;
-    const lines = s.subtitles?.length ? s.subtitles : [s.voiceover ?? ''];
-    const d = dur / lines.length;
-    lines.forEach((l, i) => out.push(`${n++}\n${ts(t + i * d)} --> ${ts(t + (i + 1) * d)}\n${l}\n`));
-    t += dur;
-  }
-  return out.join('\n');
 }
 
 export function toSeedFile(s: { title: string; description: string; genre: string; body: string; cover?: string }) {
@@ -160,4 +78,70 @@ export function viewsFromCsv(text: string) {
   return rows
     .map((r) => ({ id: videoId(r[li >= 0 ? li : ii] ?? ''), views: Number(String(r[vi]).replace(/[^\d]/g, '')) || 0 }))
     .filter((r) => r.id);
+}
+
+// ---------- Paste-in from Claude ----------
+
+const REEL_RE = /^[ \t]*\**[ \t]*={2,}[ \t]*REEL[ \t]+([A-Z0-9]+)[ \t]*={2,}\**[ \t]*$/gim;
+const REEL_KEYS = ['part', 'hook', 'cover_text', 'caption', 'prompt'] as const;
+export type ReelDraft = { variant: string; part: number; hook: string; cover_text: string; caption: string; prompt: string };
+
+/** "key: value" blocks; a value runs until the next known key line. */
+function keyed(text: string, keys: readonly string[]) {
+  const out: Record<string, string> = {};
+  const re = new RegExp(`^[ \\t]*\\**(${keys.join('|')})\\**[ \\t]*:[ \\t]*`, 'gim');
+  const hits = [...text.matchAll(re)];
+  hits.forEach((m, i) => {
+    const end = i + 1 < hits.length ? hits[i + 1].index : text.length;
+    out[m[1].toLowerCase()] = unfence(text.slice(m.index! + m[0].length, end));
+  });
+  return out;
+}
+const unfence = (t: string) => { const b = codeBlocks(t); return (b.length === 1 && t.trim().startsWith('```') ? b[0] : t).trim(); };
+
+/** "=== REEL A ===" sections → reel drafts. */
+export function parseReels(text: string): ReelDraft[] {
+  const parts = text.split(REEL_RE);
+  const out: ReelDraft[] = [];
+  for (let i = 1; i < parts.length; i += 2) {
+    const k = keyed(parts[i + 1], REEL_KEYS);
+    out.push({ variant: parts[i].toUpperCase(), part: Number(k.part) || 1, hook: k.hook ?? '', cover_text: k.cover_text ?? '', caption: k.caption ?? '', prompt: k.prompt ?? '' });
+  }
+  return out;
+}
+
+/**
+ * The whole block Claude returns: optional front matter (title/slug/description/genre),
+ * "## Part N: Title" story, then "=== REEL A ===" sections. Story part is optional (reels for an existing story).
+ */
+export function parseClaude(text: string) {
+  text = text.replace(/\r\n/g, '\n').trim();
+  REEL_RE.lastIndex = 0;
+  const m = REEL_RE.exec(text);
+  REEL_RE.lastIndex = 0;
+  const storyText = (m ? text.slice(0, m.index) : text).trim();
+  const reels = m ? parseReels(text.slice(m.index)) : [];
+  const fm = storyText.match(/^---\n([\s\S]*?)\n---\n?/);
+  const meta = fm ? keyed(fm[1], ['title', 'slug', 'description', 'genre']) : {};
+  for (const k in meta) meta[k] = meta[k].replace(/^["']|["']$/g, '');
+  let story: { title: string; slug: string; description: string; genre: string; body: string } | null = null;
+  const rest = fm ? storyText.slice(fm[0].length) : storyText;
+  if (/^[ \t]*(?:#+[ \t]*)?\**[ \t]*(?:Part|Chapter)[ \t]+\d+/im.test(rest)) {
+    const p = parseStory((meta.title ? `TITLE: ${meta.title}\n` : '') + (meta.description ? `DESCRIPTION: ${meta.description}\n` : '') + rest);
+    story = { title: p.title, slug: meta.slug ? slugify(meta.slug) : slugify(p.title), description: p.description, genre: meta.genre || 'Family Drama', body: p.body };
+  }
+  if (!story && !reels.length) throw new Error('Không thấy truyện ("## Part 1: …") hay khối "=== REEL A ===" nào trong nội dung đã dán');
+  return { story, reels, slug: story?.slug ?? (meta.slug ? slugify(meta.slug) : '') };
+}
+
+// ---------- Reel results ----------
+
+/**
+ * Win / normal / fail for a reel's views, against the average of the Page's earlier measured reels
+ * (or the whole account's when the Page has fewer than 3). No history at all: fixed 1,000 / 200.
+ */
+export function reelResult(views: number, pageAvg: number | null, pageCount: number, globalAvg: number | null) {
+  const avg = pageCount >= 3 && pageAvg != null ? pageAvg : globalAvg;
+  if (avg == null || avg <= 0) return views >= 1000 ? 'win' : views < 200 ? 'fail' : 'normal';
+  return views > avg ? 'win' : views < avg / 3 ? 'fail' : 'normal';
 }

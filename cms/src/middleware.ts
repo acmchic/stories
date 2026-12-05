@@ -1,15 +1,15 @@
 import { defineMiddleware } from 'astro:middleware';
-import { createHmac } from 'node:crypto';
 import './lib/db.ts'; // loads .env
+import { userFromCookie } from './lib/auth.ts';
 
-export const sessionToken = () => {
-  const pw = process.env.ADMIN_PASSWORD;
-  if (!pw || pw === 'change-me') throw new Error('Set ADMIN_PASSWORD in cms/.env');
-  return createHmac('sha256', pw).update('story-cms-session').digest('hex');
-};
+// Workers only get their queue; everything else is admin.
+const WORKER_OK = ['/me', '/logout'];
 
 export const onRequest = defineMiddleware((ctx, next) => {
-  if (ctx.url.pathname === '/login') return next();
-  if (ctx.cookies.get('cms')?.value !== sessionToken()) return ctx.redirect('/login');
+  if (ctx.url.pathname === '/login' || ctx.url.pathname.startsWith('/_') || /^\/(favicon\.(ico|svg)|apple-touch-icon\.png)$/.test(ctx.url.pathname)) return next();
+  const user = userFromCookie(ctx.cookies.get('cms')?.value);
+  if (!user) return ctx.redirect('/login');
+  ctx.locals.user = user;
+  if (user.role === 'worker' && !WORKER_OK.some((p) => ctx.url.pathname === p || ctx.url.pathname.startsWith(p + '/'))) return ctx.redirect('/me');
   return next();
 });

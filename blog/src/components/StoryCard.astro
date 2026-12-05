@@ -2,26 +2,32 @@
 import { Image } from 'astro:assets';
 import type { Story } from '../lib/stories';
 import { partUrl } from '../lib/stories';
-interface Props { story: Story; eager?: boolean; compact?: boolean; heading?: 'h2' | 'h3' }
-const { story, eager = false, compact = false, heading = 'h2' } = Astro.props;
+interface Props { story: Story; eager?: boolean; compact?: boolean; featured?: boolean; heading?: 'h2' | 'h3' }
+const { story, eager = false, compact = false, featured = false, heading = 'h2' } = Astro.props;
 const H = heading;
+const sizes = featured ? '(min-width: 1100px) 620px, (min-width: 720px) 55vw, 100vw'
+  : compact ? '(min-width: 720px) 160px, 112px'
+  : '(min-width: 1100px) 340px, (min-width: 720px) 45vw, 112px';
 ---
-<li class="card">
+<li class:list={['card', { featured }]}>
   <a href={partUrl(story.id, 1)}>
-    <Image
-      src={story.data.cover}
-      alt={story.data.title}
-      widths={compact ? [240, 360] : [400, 680, 900]}
-      sizes={compact ? '120px' : '(min-width: 720px) 330px, 100vw'}
-      loading={eager ? 'eager' : 'lazy'}
-      fetchpriority={eager ? 'high' : 'auto'}
-      format="webp"
-      quality={70}
-    />
+    <div class="card-img">
+      <Image
+        src={story.data.cover}
+        alt=""
+        widths={featured ? [400, 680, 900, 1240] : compact ? [240, 360] : [240, 400, 680]}
+        sizes={sizes}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : 'auto'}
+        format="webp"
+        quality={70}
+      />
+    </div>
     <div class="card-body">
-      <span class="tag">{story.data.genre} · {story.data.parts} parts</span>
+      <span class="tag">{story.data.genre}</span>
       <H>{story.data.title}</H>
       {!compact && <p>{story.data.description}</p>}
+      <span class="card-meta">{story.data.parts} parts{featured && <> · <b>Start reading →</b></>}</span>
     </div>
   </a>
 </li>

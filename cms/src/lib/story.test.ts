@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStory, splitParts, parseJson, toSrt, parseCsv, viewsFromCsv, slugify, fill, parseHookVersions, parseVideos, parseImages, durationRule } from './story.ts';
+import { parseStory, splitParts, parseCsv, viewsFromCsv, slugify, parseClaude, reelResult } from './story.ts';
 
 test('parseStory: TITLE style', () => {
   const s = parseStory('Sure!\nTITLE: **The Letter**\nDESCRIPTION: A teaser.\n### Part 1 - Start\nA\n\nB\n## Part 2: End\nC');
@@ -9,42 +9,65 @@ test('parseStory: TITLE style', () => {
   assert.deepEqual(splitParts(s.body).map((p) => [p.n, p.title, p.text]), [[1, 'Start', 'A\n\nB'], [2, 'End', 'C']]);
 });
 
-test('parseStory: docs all-in-one (4 code blocks)', () => {
-  const r = 'Here you go\n```markdown\n**The Billionaire Froze**\n\nPart 1 - The Glass\nHe dropped it. Then silence.\n\nPart 2 - The Song\nShe sang.\n```\n```\nHOOK ONE!\n\nSummary one.\n```\n```\nHook two\nSummary two\n```\n```\nHook three\n\nSummary three\n```';
-  const s = parseStory(r);
-  assert.equal(s.title, 'The Billionaire Froze');
-  assert.equal(s.description, 'He dropped it. Then silence.');
-  assert.deepEqual(splitParts(s.body).map((p) => p.title), ['The Glass', 'The Song']);
-  assert.deepEqual(s.versions.map((v) => v.hook), ['HOOK ONE!', 'Hook two', 'Hook three']);
-  assert.equal(s.versions[0].summary, 'Summary one.');
-});
-
 test('parseStory: Chapter headings', () => {
   const s = parseStory('Nine Chairs\n\nChapter 1: Dinner\nx\nChapter 2\ny');
   assert.deepEqual(splitParts(s.body).map((p) => [p.n, p.title]), [[1, 'Dinner'], [2, 'Part 2']]);
 });
 
-test('hooks / videos / images sections', () => {
-  const h = parseHookVersions('=== VERSION 1 ===\nHook A\n\nPara A\n=== VERSION 2 ===\nHook B\n\nPara B');
-  assert.deepEqual(h, [{ hook: 'Hook A', summary: 'Para A' }, { hook: 'Hook B', summary: 'Para B' }]);
-  assert.deepEqual(parseVideos('=== VIDEO 1 ===\n```text\n[FORMAT] a\n```\n=== VIDEO 2 ===\n[FORMAT] b'), ['[FORMAT] a', '[FORMAT] b']);
-  assert.deepEqual(parseVideos('```text\nCreate a 15-second video\n```'), ['Create a 15-second video']);
-  assert.deepEqual(parseImages('=== POSTER ===\nP\n=== REFERENCE 1 ===\nR1\n=== REFERENCE 2 ===\nR2'), { poster: 'P', refs: ['R1', 'R2'] });
+const BLOCK = `---
+title: "My Husband's Second Phone"
+slug: my-husbands-second-phone
+description: She found it in his jacket.
+genre: Betrayal
+---
+## Part 1: The Buzz
+It buzzed.
+
+## Part 2: The Name
+A name.
+=== REEL A ===
+hook: She found the phone.
+cover_text: HIS SECOND PHONE
+caption: Line one.
+Line two.
+prompt:
+\`\`\`
+[FORMAT] Vertical 9:16, 15 s
+[SHOT 1] x
+\`\`\`
+=== REEL B ===
+part: 2
+hook: B hook
+prompt: [FORMAT] b
+`;
+
+test('parseClaude: story + reels', () => {
+  const r = parseClaude(BLOCK);
+  assert.equal(r.story!.title, "My Husband's Second Phone");
+  assert.equal(r.story!.slug, 'my-husbands-second-phone');
+  assert.equal(r.story!.genre, 'Betrayal');
+  assert.equal(r.story!.description, 'She found it in his jacket.');
+  assert.deepEqual(splitParts(r.story!.body).map((p) => p.title), ['The Buzz', 'The Name']);
+  assert.equal(r.reels.length, 2);
+  assert.deepEqual(r.reels[0], { variant: 'A', part: 1, hook: 'She found the phone.', cover_text: 'HIS SECOND PHONE', caption: 'Line one.\nLine two.', prompt: '[FORMAT] Vertical 9:16, 15 s\n[SHOT 1] x' });
+  assert.equal(r.reels[1].part, 2);
+  assert.equal(r.reels[1].prompt, '[FORMAT] b');
 });
 
-test('durationRule', () => {
-  assert.match(durationRule(15), /at most 4 shots/);
-  assert.match(durationRule(40), /3 consecutive segments.*last one 10 s/);
+test('parseClaude: reels only, and nothing', () => {
+  const r = parseClaude('---\nslug: abc\n---\n=== REEL D ===\nhook: h');
+  assert.equal(r.story, null);
+  assert.equal(r.slug, 'abc');
+  assert.equal(r.reels[0].variant, 'D');
+  assert.throws(() => parseClaude('just text'));
 });
 
-test('parseJson strips think + fences', () => {
-  assert.deepEqual(parseJson('<think>{x}</think>```json\n{"a":[1]}\n```'), { a: [1] });
-});
-
-test('toSrt timing', () => {
-  const srt = toSrt([{ seconds: 15, subtitles: ['a', 'b', 'c'] }, { seconds: 15, voiceover: 'z' }]);
-  assert.match(srt, /^1\n00:00:00,000 --> 00:00:05,000\na/);
-  assert.match(srt, /4\n00:00:15,000 --> 00:00:30,000\nz/);
+test('reelResult', () => {
+  assert.equal(reelResult(5000, null, 0, null), 'win');
+  assert.equal(reelResult(100, null, 0, null), 'fail');
+  assert.equal(reelResult(300, 200, 3, 9999), 'win');      // page avg used when >= 3 reels
+  assert.equal(reelResult(400, 200, 2, 1000), 'normal');   // else global
+  assert.equal(reelResult(50, 200, 5, null), 'fail');
 });
 
 test('csv + views import', () => {
@@ -53,7 +76,6 @@ test('csv + views import', () => {
   assert.deepEqual(v, [{ id: '1234567890123', views: 1204 }]);
 });
 
-test('slugify + fill', () => {
+test('slugify', () => {
   assert.equal(slugify("My Husband's Second Phone!"), 'my-husbands-second-phone');
-  assert.equal(fill('{{a}}-{{b}}', { a: 1 }), '1-{{b}}');
 });
