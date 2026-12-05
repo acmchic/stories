@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS reels (
 );
 CREATE INDEX IF NOT EXISTS reels_story ON reels (story_id);
 CREATE INDEX IF NOT EXISTS reels_status ON reels (status, worker_id);
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,                 -- story | reels
+  story_id INTEGER REFERENCES stories(id) ON DELETE SET NULL,
+  input_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running', -- running | done | error
+  output TEXT DEFAULT '',
+  error TEXT DEFAULT '',
+  cost_usd REAL,
+  created_at TEXT DEFAULT (datetime('now')),
+  finished_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 `);
 
@@ -69,6 +81,9 @@ for (const sql of [
   "ALTER TABLE stories ADD COLUMN cover TEXT DEFAULT ''",       // uploaded cover image path (data/covers)
   "ALTER TABLE stories ADD COLUMN source_url TEXT DEFAULT ''",  // the original viral reel
 ]) { try { db.exec(sql); } catch {} }
+
+// A restarted server has no running Claude processes
+db.exec("UPDATE jobs SET status = 'error', error = 'CMS khởi động lại khi đang viết', finished_at = datetime('now') WHERE status = 'running'");
 
 export const all = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as any[];
 export const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as any;

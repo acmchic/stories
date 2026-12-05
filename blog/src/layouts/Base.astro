@@ -32,7 +32,10 @@ const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
     {next && <link rel="next" href={new URL(next, Astro.site).href} />}
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#b3261e" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <!-- Open Graph: controls the preview card when a link is shared on Facebook -->
     <meta property="og:site_name" content={SITE.name} />

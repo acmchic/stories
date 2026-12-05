@@ -21,7 +21,7 @@ if (Astro.request.method === 'POST') {
     switch (g('action')) {
       case 'claim': {
         if (!isAdmin && r.worker_id) throw new Error('Reel này đã có người nhận');
-        const page = r.page_id ?? suggestPages(r.story_id, user.id)[0]?.id ?? null;
+        const page = r.page_id ?? suggestPages(r.story_id, user.id, r.part, r.variant)[0]?.id ?? null;
         run("UPDATE reels SET worker_id = ?, page_id = ?, updated_at = datetime('now') WHERE id = ?", isAdmin ? workerId || null : user.id, page, r.id);
         ok = 'Đã nhận reel.';
         break;
@@ -30,8 +30,8 @@ if (Astro.request.method === 'POST') {
         if (!mine) throw new Error('Reel này không phải của bạn');
         if (g('to') === 'posted') {
           if (!r.page_id) throw new Error('Reel chưa có Page. Nhờ admin giao Page trước khi đăng.');
-          if (pageConflicts(r.story_id, r.page_id, r.id).some((x) => x.status === 'posted' || x.status === 'done'))
-            throw new Error('Page này đã đăng một reel của truyện này rồi. Nhờ admin đổi Page.');
+          if (pageConflicts(r.story_id, r.part, r.page_id, r.id).some((x) => x.status === 'posted' || x.status === 'done'))
+            throw new Error('Page này đã đăng một reel cùng Part của truyện này rồi. Nhờ admin đổi Page.');
           if (!g('url')) throw new Error('Dán link reel đã đăng');
         }
         setStatus(r.id, g('to'), g('url'));

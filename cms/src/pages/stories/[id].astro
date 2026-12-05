@@ -4,7 +4,8 @@ import Icon from '../../components/Icon.astro';
 import { all, one, run } from '../../lib/db.ts';
 import { splitParts } from '../../lib/story.ts';
 import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
-import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, suggestPages, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
+import { startReelsJob } from '../../lib/jobs.ts';
+import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
 
 const id = Number(Astro.params.id);
 const load = () => one('SELECT * FROM stories WHERE id = ?', id);
@@ -33,12 +34,15 @@ if (Astro.request.method === 'POST') {
       }
       case 'assign': {
         const rid = Number(g('reel')), page = Number(g('page')) || null, worker = Number(g('worker')) || null;
-        if (page && pageConflicts(id, page, rid).length && !g('confirm'))
-          throw new Error('Page này đã có một reel của truyện này. Quy tắc: 3 biến thể lên 3 Page khác nhau, một Page không đăng lại cùng video. Tick “Vẫn giao” nếu chắc chắn.');
+        const cur = one('SELECT part FROM reels WHERE id = ?', rid);
+        if (page && cur && pageConflicts(id, cur.part, page, rid).length && !g('confirm'))
+          throw new Error('Page này đã có một reel cùng Part của truyện này. Quy tắc: 3 biến thể lên 3 Page khác nhau, một Page không đăng lại cùng video. Tick “Vẫn giao” nếu chắc chắn.');
         run("UPDATE reels SET page_id = ?, worker_id = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND story_id = ?", page, worker, g('status') || 'todo', rid, id);
         ok = 'Đã cập nhật reel.';
         break;
       }
+      case 'write-reels':
+        return Astro.redirect(`/jobs/${startReelsJob(id, Number(g('part')) || 1, g('notes'))}`);
       case 'auto':
         ok = `Đã gợi ý Page cho ${autoAssign(id)} reel.`;
         break;
@@ -61,7 +65,7 @@ const parts = splitParts(s.body || '');
 const reels = all(`${REEL_SELECT} WHERE r.story_id = ? ORDER BY r.part, r.variant, r.id`, id);
 const workers = all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name');
 const pages = all('SELECT p.id, p.name, p.active, w.name worker FROM pages p LEFT JOIN workers w ON w.id = p.worker_id ORDER BY p.name');
-const free = new Set(suggestPages(id).map((p) => p.id));
+const taken = (part: number, self: number) => new Set(all('SELECT page_id FROM reels WHERE story_id = ? AND part = ? AND id != ? AND page_id IS NOT NULL', id, part, self).map((x) => x.page_id));
 const [stLabel, stColor] = storyStatus(s, reels);
 const comment = commentText(s.slug);
 const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
@@ -89,9 +93,16 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
         <h3><Icon name="video" /> Reels <span class="badge">{reels.length}</span></h3>
         <div class="row">
           <form method="post"><input type="hidden" name="action" value="auto" /><button class="btn btn-sm" disabled={!reels.some((r) => !r.page_id)}>Gợi ý Page</button></form>
-          <a class="btn btn-sm" href="/stories/new"><Icon name="plus" /> Dán thêm reel</a>
+          <a class="btn btn-sm" href="/stories/new?tab=paste"><Icon name="plus" /> Dán reel</a>
         </div>
       </div>
+      <form method="post" class="card-body row" style="border-bottom:1px solid var(--border)">
+        <input type="hidden" name="action" value="write-reels" />
+        <span class="small muted">Nhờ Claude viết 3 reel mới cho</span>
+        <select name="part" class="select input-sm" style="width:auto">{parts.map((p) => <option value={p.n} selected={p.n === Math.min(2, parts.length)}>Part {p.n}: {p.title}</option>)}</select>
+        <input name="notes" class="input input-sm grow" placeholder="Ghi chú thêm (tuỳ chọn)" style="min-width:160px" />
+        <button class="btn btn-sm btn-primary" disabled={!parts.length} data-wait="Đang gửi…"><Icon name="sparkles" /> Viết reel</button>
+      </form>
       <div class="card-body" style="border-bottom:1px solid var(--border)">
         <label class="label">Comment đầu tiên (link Part 1)</label>
         <div class="input-group">
@@ -129,7 +140,7 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
                 <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
                 <select name="page" class="select input-sm" title="Page">
                   <option value="">Chưa có Page</option>
-                  {pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` · ${p.worker}` : ''}{p.id !== r.page_id && !free.has(p.id) ? ' ⚠ đã có truyện này' : ''}{!p.active ? ' · nghỉ' : ''}</option>)}
+                  {(() => { const t = taken(r.part, r.id); return pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` · ${p.worker}` : ''}{t.has(p.id) ? ' ⚠ đã có Part này' : ''}{!p.active ? ' · nghỉ' : ''}</option>); })()}
                 </select>
                 <select name="worker" class="select input-sm" title="Worker">
                   <option value="">Chưa giao</option>
@@ -152,7 +163,7 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
             </div>
           ))}
         </div>
-      ) : <div class="empty">Chưa có reel. Dán khối “=== REEL A ===” ở mục Dán từ Claude, kèm <code>slug: {s.slug}</code>.</div>}
+      ) : <div class="empty">Chưa có reel. Bấm “Viết reel” ở trên, hoặc dán khối “=== REEL A ===” kèm <code>slug: {s.slug}</code> ở mục Dán thủ công.</div>}
     </section>
 
     <form method="post" class="card">

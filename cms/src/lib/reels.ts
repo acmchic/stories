@@ -29,28 +29,30 @@ export function addReels(storyId: number, reels: ReelDraft[]) {
 }
 
 /**
- * Pages a reel of this story may go to: active, and holding no reel of the same story yet
- * (a Page never gets the same video twice, and the variants of one story go to different Pages).
- * Order: the given worker's Pages first, then the Page that posted least recently.
+ * Pages a reel of this story part may go to: active, and holding no reel of the same story part yet
+ * (a Page never gets the same video twice, and the 3 variants of one part go to 3 different Pages).
+ * Order: for Part 2+, the Page that ran the same variant of the earlier part (keeps the series on one Page);
+ * then the given worker's Pages; then the Page that posted least recently.
  */
-export function suggestPages(storyId: number, workerId?: number | null) {
+export function suggestPages(storyId: number, workerId?: number | null, part = 1, variant = '') {
   return all(`
     SELECT p.*, w.name worker, (SELECT MAX(posted_at) FROM reels r WHERE r.page_id = p.id) last_post
     FROM pages p LEFT JOIN workers w ON w.id = p.worker_id
-    WHERE p.active = 1 AND NOT EXISTS (SELECT 1 FROM reels r WHERE r.page_id = p.id AND r.story_id = ?)
-    ORDER BY (p.worker_id IS ? ) DESC, last_post IS NOT NULL, last_post, p.name`, storyId, workerId ?? -1);
+    WHERE p.active = 1 AND NOT EXISTS (SELECT 1 FROM reels r WHERE r.page_id = p.id AND r.story_id = ? AND r.part = ?)
+    ORDER BY EXISTS (SELECT 1 FROM reels r WHERE r.page_id = p.id AND r.story_id = ? AND r.variant = ? AND r.part < ?) DESC,
+      (p.worker_id IS ?) DESC, last_post IS NOT NULL, last_post, p.name`, storyId, part, storyId, variant, part, workerId ?? -1);
 }
 
-/** Reels of a story already on this Page (other than reel `exceptId`): non-empty means the rule is broken. */
-export const pageConflicts = (storyId: number, pageId: number, exceptId = 0) =>
-  all('SELECT * FROM reels WHERE story_id = ? AND page_id = ? AND id != ?', storyId, pageId, exceptId);
+/** Reels of the same story part already on this Page (other than reel `exceptId`): non-empty means the rule is broken. */
+export const pageConflicts = (storyId: number, part: number, pageId: number, exceptId = 0) =>
+  all('SELECT * FROM reels WHERE story_id = ? AND part = ? AND page_id = ? AND id != ?', storyId, part, pageId, exceptId);
 
 /** Give every unassigned reel of a story its own suggested Page (and that Page's worker). */
 export function autoAssign(storyId: number) {
   let n = 0;
-  for (const r of all('SELECT * FROM reels WHERE story_id = ? AND page_id IS NULL ORDER BY variant, id', storyId)) {
-    const p = suggestPages(storyId, r.worker_id)[0];
-    if (!p) break;
+  for (const r of all('SELECT * FROM reels WHERE story_id = ? AND page_id IS NULL ORDER BY part, variant, id', storyId)) {
+    const p = suggestPages(storyId, r.worker_id, r.part, r.variant)[0];
+    if (!p) continue;
     run("UPDATE reels SET page_id = ?, worker_id = COALESCE(worker_id, ?), updated_at = datetime('now') WHERE id = ?", p.id, p.worker_id, r.id);
     n++;
   }

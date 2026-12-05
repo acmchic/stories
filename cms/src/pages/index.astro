@@ -23,7 +23,7 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
 const age = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} ngày` : `${h} giờ`);
 ---
 <Layout title="Bảng việc" pretitle="Tổng quan">
-  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Dán từ Claude</a>
+  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="sparkles" /> Viết truyện mới</a>
 
   <div class="seg mb-3">
     <a class={!worker ? 'on' : ''} href="/">Tất cả</a>

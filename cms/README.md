@@ -1,7 +1,8 @@
 # Story CMS
 
 Quản lý quy trình: truyện → blog → 3 reel (A/B/C) → Facebook Pages → view.
-Không gọi API LLM: Claude viết truyện + reel trong project, admin dán vào CMS.
+Viết truyện bằng **Claude Code** cài trên cùng máy (lệnh `claude`, đăng nhập bằng gói Claude), không cần API key.
+Vẫn có thể dán tay khối nội dung (tab Dán thủ công).
 
 ```
 cp .env.example .env   # đặt ADMIN_PASSWORD
@@ -12,14 +13,14 @@ npm test
 
 ## Luồng
 
-1. Admin nhờ Claude viết truyện + 3 reel, dán cả khối vào **Dán từ Claude** → truyện Nháp.
+1. Admin mở **Viết truyện mới**, dán mô tả reel gốc / chapter 1, bấm Viết. Claude Code chạy nền (3–10 phút) rồi CMS tự lưu truyện Nháp + 3 reel cho Part 1. Trong trang truyện có nút **Viết reel** cho Part khác.
 2. Admin đọc, sửa, bấm **Duyệt + đăng lên blog**. CMS tự gợi ý Page (và worker của Page) cho từng reel.
 3. Worker đăng nhập bằng tên + PIN, mở **Việc của tôi**: Bắt đầu làm → Đã có video → dán link reel (Đã đăng) → nhập view sau 24 giờ.
 4. CMS chấm reel Thắng / Bình thường / Trượt so với trung bình của Page. Reel thắng hiện ở **Bảng việc** để đặt Part 2.
 
 Trạng thái reel: `todo` Chờ làm → `doing` Đang làm → `ready` Có video → `posted` Đã đăng → `done` Có kết quả.
 
-Luật Page: một Page không nhận 2 reel của cùng một truyện (3 biến thể → 3 Page khác nhau).
+Luật Page: một Page không nhận 2 reel của cùng một Part (3 biến thể → 3 Page khác nhau). Reel Part 2 ưu tiên Page đã chạy cùng biến thể ở Part 1, để chuỗi truyện nằm trên một Page.
 "Đăng lại" tạo một dòng reel mới với video có sẵn để giao cho Page khác.
 
 ## Định dạng khối Claude

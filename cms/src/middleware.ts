@@ -6,7 +6,7 @@ import { userFromCookie } from './lib/auth.ts';
 const WORKER_OK = ['/me', '/logout'];
 
 export const onRequest = defineMiddleware((ctx, next) => {
-  if (ctx.url.pathname === '/login' || ctx.url.pathname.startsWith('/_')) return next();
+  if (ctx.url.pathname === '/login' || ctx.url.pathname.startsWith('/_') || /^\/(favicon\.(ico|svg)|apple-touch-icon\.png)$/.test(ctx.url.pathname)) return next();
   const user = userFromCookie(ctx.cookies.get('cms')?.value);
   if (!user) return ctx.redirect('/login');
   ctx.locals.user = user;

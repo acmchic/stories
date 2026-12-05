@@ -1,5 +1,5 @@
 ---
-// "Dán từ Claude": one textarea. Claude's block = front matter + "## Part N" story + "=== REEL A ===" sections.
+// "Viết truyện mới": Claude Code writes in the background (jobs.ts), or paste by hand: one textarea. Claude's block = front matter + "## Part N" story + "=== REEL A ===" sections.
 // A block with only reels (and a slug) adds reels to an existing story, e.g. Part 2 reels.
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
@@ -8,17 +8,30 @@ import path from 'node:path';
 import { one, run } from '../../lib/db.ts';
 import { parseClaude, splitParts } from '../../lib/story.ts';
 import { addReels, uniqueSlug } from '../../lib/reels.ts';
+import { all } from '../../lib/db.ts';
+import { startStoryJob } from '../../lib/jobs.ts';
 
 let error = '';
 let text = '', source_url = '';
+let tab = Astro.url.searchParams.get('tab') === 'paste' ? 'paste' : 'write';
+const w: Record<string, string> = { source: '', source_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '' };
 let preview: ReturnType<typeof parseClaude> | null = null;
 let target: any = null;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
+  if (f.get('action') === 'write') {
+    for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
+    if (!w.source) error = 'Dán mô tả reel gốc hoặc chapter 1 của truyện mẫu';
+    else {
+      const id = startStoryJob({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+      return Astro.redirect(`/jobs/${id}`);
+    }
+  }
+  if (f.get('action') !== 'write') tab = 'paste';
   text = String(f.get('text') ?? '');
   source_url = String(f.get('source_url') ?? '').trim();
-  try {
+  if (tab === 'paste') try {
     preview = parseClaude(text);
     target = preview.slug ? one('SELECT id, title FROM stories WHERE slug = ?', preview.slug) : null;
     if (!preview.story && !target) throw new Error(`Chỉ có khối reel nhưng không tìm thấy truyện có slug “${preview.slug || '(trống)'}”. Thêm "slug:" của truyện vào đầu khối.`);
@@ -46,11 +59,58 @@ if (Astro.request.method === 'POST') {
     error = e.message;
   }
 }
+const jobs = all(`SELECT j.*, s.title FROM jobs j LEFT JOIN stories s ON s.id = j.story_id ORDER BY j.id DESC LIMIT 8`);
+const JOB: Record<string, [string, string]> = { running: ['Đang viết', 'blue'], done: ['Xong', 'green'], error: ['Lỗi', 'red'] };
 const parts = preview?.story ? splitParts(preview.story.body) : [];
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 ---
-<Layout title="Dán từ Claude" pretitle="Truyện mới">
+<Layout title="Viết truyện mới" pretitle="Truyện">
   {error && <div class="alert alert-err">{error}</div>}
+  <div class="seg mb-3">
+    <a class={tab === 'write' ? 'on' : ''} href="/stories/new">Viết bằng Claude</a>
+    <a class={tab === 'paste' ? 'on' : ''} href="/stories/new?tab=paste">Dán thủ công</a>
+  </div>
+
+  {tab === 'write' ? (
+    <div class="grid g-7-5">
+      <form method="post" class="card">
+        <input type="hidden" name="action" value="write" />
+        <div class="card-body stack">
+          <div class="field">
+            <label class="label">Mô tả reel gốc hoặc chapter 1 của truyện mẫu</label>
+            <textarea name="source" rows="12" class="textarea" required placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu…">{w.source}</textarea>
+            <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 3 reel cho Part 1.</div>
+          </div>
+          <div class="grid g-3">
+            <div class="field"><label class="label">Số phần</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>
+            <div class="field"><label class="label">Số từ mỗi phần</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
+            <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
+          </div>
+          <div class="field"><label class="label">Link reel gốc (nếu có)</label><input name="source_url" type="url" class="input" value={w.source_url} /></div>
+          <div class="field"><label class="label">Ghi chú thêm cho Claude (tuỳ chọn)</label><input name="notes" class="input" value={w.notes} placeholder="vd: nhân vật chính là y tá 45 tuổi, kết có hậu" /></div>
+        </div>
+        <div class="card-foot">
+          <span class="small faint grow">Chạy bằng Claude Code trên máy này, thường mất 3–10 phút.</span>
+          <button class="btn btn-primary" data-wait="Đang gửi…"><Icon name="sparkles" /> Viết truyện</button>
+        </div>
+      </form>
+      <section class="card" style="align-self:start">
+        <div class="card-head"><h3>Lần viết gần đây</h3></div>
+        <div class="list">
+          {jobs.map((j) => (
+            <a href={j.status === 'done' && j.story_id ? `/stories/${j.story_id}` : `/jobs/${j.id}`}>
+              <div class="row between nowrap">
+                <span class="truncate strong">{j.title ?? (j.kind === 'reels' ? 'Viết reel' : JSON.parse(j.input_json).source?.slice(0, 50) + '…')}</span>
+                <span class={`badge dot b-${JOB[j.status][1]}`}>{JOB[j.status][0]}</span>
+              </div>
+              <div class="small faint">{j.kind === 'reels' ? `Reel Part ${JSON.parse(j.input_json).part}` : 'Truyện + 3 reel'} · {j.created_at.slice(5, 16)}</div>
+            </a>
+          ))}
+          {!jobs.length && <div class="muted">Chưa có lần viết nào.</div>}
+        </div>
+      </section>
+    </div>
+  ) : (
   <div class="grid g-7-5">
     <form method="post" enctype="multipart/form-data" class="card">
       <div class="card-body stack">
@@ -68,7 +128,6 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
         <button name="action" value="save" class="btn btn-primary"><Icon name="check" /> Lưu</button>
       </div>
     </form>
-
     {preview ? (
       <section class="card" style="align-self:start">
         <div class="card-head"><h3>Xem trước</h3><span class="badge b-accent">{preview.reels.length} reel</span></div>
@@ -95,7 +154,7 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
         <div class="card-head"><h3>Cách dùng</h3></div>
         <div class="card-body">
           <ol style="margin:0;padding-left:18px;line-height:1.8">
-            <li>Nhắn Claude trong project: gửi chapter 1 hoặc mô tả reel gốc, nhờ viết truyện + 3 reel.</li>
+            <li>Dùng khi đã có sẵn truyện (Claude trong project, hoặc lần viết bị lỗi định dạng).</li>
             <li>Claude trả về một khối theo định dạng bên trái. Copy cả khối dán vào đây.</li>
             <li>Bấm <b>Xem trước</b> để kiểm tra số phần và 3 reel, rồi <b>Lưu</b>.</li>
             <li>Thêm reel cho Part 2 của truyện cũ: dán khối chỉ có <code>slug:</code> và các <code>=== REEL ===</code>.</li>
@@ -104,4 +163,5 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
       </section>
     )}
   </div>
+  )}
 </Layout>
