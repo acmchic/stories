@@ -1,105 +1,112 @@
 ---
+// Bảng việc: every reel as a card in its status column, plus the two things the admin acts on daily.
 import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
-import { all, one } from '../lib/db.ts';
+import { all, run } from '../lib/db.ts';
+import { REEL_SELECT, STATUS, RESULT } from '../lib/reels.ts';
 
-const totals = one(`SELECT (SELECT COUNT(*) FROM stories) stories, COUNT(*) posts, COALESCE(SUM(views),0) views, COUNT(DISTINCT page) pages FROM posts`);
-const stories = all(`
-  SELECT s.id, s.title, s.genre, s.exported_at, s.created_at, COUNT(p.id) posts, COALESCE(SUM(p.views),0) views
-  FROM stories s LEFT JOIN posts p ON p.story_id = s.id
-  GROUP BY s.id ORDER BY s.id DESC LIMIT 10`);
-const hooks = all(`SELECT hook, COUNT(*) posts, CAST(AVG(views) AS INT) avg FROM posts WHERE hook != '' GROUP BY hook ORDER BY avg DESC LIMIT 8`);
-const pages = all(`SELECT page, COUNT(*) posts, SUM(views) views FROM posts GROUP BY page ORDER BY views DESC LIMIT 8`);
-const n = (x: number) => Number(x || 0).toLocaleString('en-US');
-const stats = [
-  ['Truyện', totals.stories, 'book', 'bg-primary'],
-  ['Reel đã đăng', totals.posts, 'video', 'bg-green'],
-  ['Page', totals.pages, 'users', 'bg-orange'],
-  ['Tổng view', totals.views, 'eye', 'bg-red'],
-];
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  if (f.get('action') === 'part2-done') run('UPDATE reels SET part2_ordered = 1 WHERE id = ?', Number(f.get('reel')));
+}
+
+const worker = Number(Astro.url.searchParams.get('worker')) || 0;
+const workers = all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name');
+const wf = worker ? 'AND r.worker_id = ?' : '';
+const wp = worker ? [worker] : [];
+// Done column: last 7 days only, the rest lives in the report
+const reels = all(`${REEL_SELECT} WHERE (r.status != 'done' OR r.views_updated_at > datetime('now', '-7 days')) ${wf} ORDER BY r.updated_at`, ...wp);
+const needViews = all(`${REEL_SELECT} WHERE r.status = 'posted' AND r.posted_at < datetime('now', '-24 hours') ${wf} ORDER BY r.posted_at`, ...wp);
+const winners = all(`${REEL_SELECT} WHERE r.result = 'win' AND r.part2_ordered = 0 ${wf} ORDER BY r.views DESC LIMIT 10`, ...wp);
+const drafts = all(`SELECT id, title FROM stories WHERE exported_at IS NULL ORDER BY id DESC`);
+const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
+const age = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} ngày` : `${h} giờ`);
 ---
-<Layout title="Dashboard" pretitle="Tổng quan">
-  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Tạo truyện</a>
+<Layout title="Bảng việc" pretitle="Tổng quan">
+  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Dán từ Claude</a>
+
+  <div class="d-flex gap-2 mb-3 flex-wrap">
+    <a class={`btn btn-sm ${!worker ? 'btn-primary' : ''}`} href="/">Tất cả</a>
+    {workers.map((w) => <a class={`btn btn-sm ${worker === w.id ? 'btn-primary' : ''}`} href={`/?worker=${w.id}`}>{w.name}</a>)}
+  </div>
 
   <div class="row row-cards mb-3">
-    {stats.map(([label, value, icon, bg]) => (
-      <div class="col-sm-6 col-lg-3">
-        <div class="card card-sm">
-          <div class="card-body">
-            <div class="row align-items-center">
-              <div class="col-auto"><span class={`${bg} text-white avatar`}><Icon name={icon} /></span></div>
-              <div class="col">
-                <div class="h2 mb-0">{n(value)}</div>
-                <div class="text-secondary">{label}</div>
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="card-header"><h3 class="card-title">🏆 Reel thắng → đặt Part 2</h3></div>
+        <div class="list-group list-group-flush">
+          {winners.map((r) => (
+            <div class="list-group-item">
+              <div class="d-flex justify-content-between gap-2">
+                <a href={`/stories/${r.story_id}`} class="text-truncate">{r.title}</a>
+                <span class="badge bg-green-lt">{n(r.views)}</span>
+              </div>
+              <div class="d-flex justify-content-between align-items-center small text-secondary">
+                <span>{r.variant} · P{r.part} · {r.page}</span>
+                <form method="post"><input type="hidden" name="action" value="part2-done" /><input type="hidden" name="reel" value={r.id} />
+                  <button class="btn btn-sm btn-ghost-secondary" title="Đã nhờ Claude viết Part 2">Đã đặt ✓</button></form>
               </div>
             </div>
-          </div>
+          ))}
+          {!winners.length && <div class="list-group-item text-secondary">Chưa có reel thắng mới.</div>}
         </div>
       </div>
-    ))}
+    </div>
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="card-header"><h3 class="card-title">⏰ Cần nhập view (đăng &gt; 24 giờ)</h3></div>
+        <div class="list-group list-group-flush">
+          {needViews.map((r) => (
+            <a class="list-group-item list-group-item-action" href={`/me?worker=${r.worker_id ?? ''}#r${r.id}`}>
+              <div class="text-truncate">{r.title}</div>
+              <div class="small text-secondary">{r.variant} · {r.page} · {r.worker ?? 'chưa giao'} · đăng {age(r.hours_since_post)} trước</div>
+            </a>
+          ))}
+          {!needViews.length && <div class="list-group-item text-secondary">Không có.</div>}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="card-header"><h3 class="card-title">📝 Truyện nháp chờ duyệt</h3></div>
+        <div class="list-group list-group-flush">
+          {drafts.map((s) => <a class="list-group-item list-group-item-action text-truncate" href={`/stories/${s.id}`}>{s.title}</a>)}
+          {!drafts.length && <div class="list-group-item text-secondary">Không có.</div>}
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="row row-cards">
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title">Truyện mới nhất</h3>
-          <div class="card-actions"><a href="/stories">Xem tất cả</a></div>
+  <div class="board">
+    {STATUS.map(([key, label, color]) => {
+      const col = reels.filter((r) => r.status === key);
+      return (
+        <div class="board-col">
+          <div class="d-flex justify-content-between mb-2"><b>{label}</b><span class={`badge bg-${color}-lt`}>{col.length}</span></div>
+          {col.map((r) => (
+            <a href={`/stories/${r.story_id}`} class="card card-sm mb-2 text-reset text-decoration-none">
+              <div class={`card-status-start bg-${color}`}></div>
+              <div class="card-body p-2">
+                <div class="fw-medium text-truncate">{r.title}</div>
+                <div class="small text-truncate">{r.hook}</div>
+                <div class="small text-secondary mt-1 d-flex flex-wrap gap-1">
+                  <span class="badge bg-primary-lt">{r.variant} · P{r.part}</span>
+                  <span>{r.page ?? <span class="text-warning">chưa có Page</span>}</span>
+                  <span>· {r.worker ?? 'chưa giao'}</span>
+                </div>
+                <div class="small text-secondary">
+                  {!r.exported_at && <span class="text-warning">truyện chưa duyệt · </span>}
+                  {key === 'done' && r.result ? <span class={`badge bg-${RESULT[r.result][1]}-lt`}>{RESULT[r.result][0]} · {n(r.views)}</span> : <>ở đây {age(r.hours_in_status)}</>}
+                </div>
+              </div>
+            </a>
+          ))}
         </div>
-        {stories.length ? (
-          <div class="table-responsive">
-            <table class="table table-vcenter card-table">
-              <thead><tr><th>Truyện</th><th>Thể loại</th><th>Blog</th><th class="text-end">Reel</th><th class="text-end">View</th></tr></thead>
-              <tbody>
-                {stories.map((s) => (
-                  <tr>
-                    <td><a href={`/stories/${s.id}`} class="fw-medium">{s.title}</a><div class="text-secondary small">{s.created_at.slice(0, 10)}</div></td>
-                    <td class="text-secondary">{s.genre}</td>
-                    <td>{s.exported_at ? <span class="badge bg-green-lt">Đã xuất</span> : <span class="badge bg-secondary-lt">Nháp</span>}</td>
-                    <td class="text-end">{s.posts}</td>
-                    <td class="text-end fw-medium">{n(s.views)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div class="empty">
-            <div class="empty-icon"><Icon name="book" /></div>
-            <p class="empty-title">Chưa có truyện</p>
-            <div class="empty-action"><a href="/stories/new" class="btn btn-primary"><Icon name="plus" /> Tạo truyện đầu tiên</a></div>
-          </div>
-        )}
-      </div>
-    </div>
-
-    <div class="col-lg-6">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Hook hiệu quả nhất</h3><div class="card-actions text-secondary small">view trung bình</div></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
-            <thead><tr><th>Hook</th><th class="text-end">Reel</th><th class="text-end">TB view</th></tr></thead>
-            <tbody>
-              {hooks.map((h) => <tr><td>{h.hook}</td><td class="text-end">{h.posts}</td><td class="text-end fw-medium">{n(h.avg)}</td></tr>)}
-              {!hooks.length && <tr><td colspan="3" class="text-secondary">Chưa có dữ liệu</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-    <div class="col-lg-6">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Top page</h3></div>
-        <div class="table-responsive">
-          <table class="table table-vcenter card-table">
-            <thead><tr><th>Page</th><th class="text-end">Reel</th><th class="text-end">View</th></tr></thead>
-            <tbody>
-              {pages.map((p) => <tr><td><a href={`/posts?page=${encodeURIComponent(p.page)}`}>{p.page}</a></td><td class="text-end">{p.posts}</td><td class="text-end fw-medium">{n(p.views)}</td></tr>)}
-              {!pages.length && <tr><td colspan="3" class="text-secondary">Chưa có dữ liệu</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      );
+    })}
   </div>
 </Layout>
+<style>
+  .board { display: grid; grid-template-columns: repeat(5, minmax(190px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+  .board-col { background: var(--tblr-bg-surface-secondary); border-radius: 8px; padding: 10px; min-height: 200px; }
+</style>

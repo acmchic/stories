@@ -2,18 +2,17 @@
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import { all, one, run } from '../../lib/db.ts';
-import { splitParts, toSrt } from '../../lib/story.ts';
-import { blogUrl } from '../../lib/blog.ts';
-import { STEP_LABEL } from '../../lib/llm.ts';
-import { configOf, startJob, commentText } from '../../lib/pipeline.ts';
+import { splitParts } from '../../lib/story.ts';
+import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
+import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, suggestPages, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
 
 const id = Number(Astro.params.id);
 const load = () => one('SELECT * FROM stories WHERE id = ?', id);
 let s = load();
 if (!s) return Astro.redirect('/stories');
 
-let error = '', ok = '';
-let selPart = Number(Astro.url.searchParams.get('part') ?? 1);
+const okParam = Astro.url.searchParams.get('ok');
+let error = '', ok = okParam === 'new' ? 'Đã lưu truyện nháp. Đọc lướt, sửa nếu cần, rồi bấm “Duyệt + đăng lên blog”.' : okParam === 'reels' ? 'Đã thêm reel.' : '';
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
@@ -23,25 +22,33 @@ if (Astro.request.method === 'POST') {
       case 'save':
         if (!splitParts(g('body')).length) throw new Error('Nội dung cần các tiêu đề "## Part N: Tên phần"');
         run('UPDATE stories SET title = ?, description = ?, genre = ?, body = ? WHERE id = ?', g('title'), g('description'), g('genre'), g('body'), id);
-        ok = 'Đã lưu.';
-        if (s.exported_at || configOf(s).publish) { startJob(id, ['publish']); ok = 'Đã lưu, đang cập nhật lên blog…'; }
+        ok = s.exported_at ? 'Đã lưu. Bấm “Cập nhật blog” để đưa bản sửa lên blog.' : 'Đã lưu.';
         break;
-      case 'config': {
-        const cfg = configOf(s);
-        Object.assign(cfg, {
-          seconds: Math.max(5, Number(g('seconds')) || 15), aspect: g('aspect'), resolution: g('resolution'),
-          seedance: g('seedance') || cfg.seedance, variants: Math.min(5, Math.max(1, Number(g('variants')) || 3)),
-        });
-        run('UPDATE stories SET config_json = ? WHERE id = ?', JSON.stringify(cfg), id);
-        ok = 'Đã lưu cấu hình video. Bấm “Tạo lại” để áp dụng.';
+      case 'publish': {
+        const out = await exportToBlog(load());
+        run("UPDATE stories SET exported_at = datetime('now') WHERE id = ?", id);
+        const n = autoAssign(id);
+        ok = `Đã lên blog.${n ? ` Đã gợi ý Page cho ${n} reel.` : ''}\n${out}`;
         break;
       }
-      case 'run':
-        selPart = Number(g('part')) || selPart;
-        startJob(id, g('step').split(','), selPart, g('step').includes(','));
+      case 'assign': {
+        const rid = Number(g('reel')), page = Number(g('page')) || null, worker = Number(g('worker')) || null;
+        if (page && pageConflicts(id, page, rid).length && !g('confirm'))
+          throw new Error('Page này đã có một reel của truyện này. Quy tắc: 3 biến thể lên 3 Page khác nhau, một Page không đăng lại cùng video. Tick “Vẫn giao” nếu chắc chắn.');
+        run("UPDATE reels SET page_id = ?, worker_id = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND story_id = ?", page, worker, g('status') || 'todo', rid, id);
+        ok = 'Đã cập nhật reel.';
         break;
-      case 'export':
-        startJob(id, ['publish']);
+      }
+      case 'auto':
+        ok = `Đã gợi ý Page cho ${autoAssign(id)} reel.`;
+        break;
+      case 'repost':
+        repost(Number(g('reel')));
+        ok = 'Đã tạo bản đăng lại (video có sẵn). Chọn Page mới cho nó bên dưới.';
+        break;
+      case 'delete-reel':
+        run('DELETE FROM reels WHERE id = ? AND story_id = ?', Number(g('reel')), id);
+        ok = 'Đã xóa reel.';
         break;
     }
   } catch (e: any) {
@@ -50,104 +57,111 @@ if (Astro.request.method === 'POST') {
   s = load();
 }
 
-const cfg = configOf(s);
 const parts = splitParts(s.body || '');
-const hooks = s.hooks_json ? JSON.parse(s.hooks_json) : null;
-const versions = hooks ? hooks.hooks.map((h: string, i: number) => ({ hook: h, summary: hooks.captions?.[i] ?? '' })) : [];
-const images = s.images_json ? JSON.parse(s.images_json) : null;
-const videos = JSON.parse(s.video_json || '{}');
-const video = videos[selPart];
-const posts = all('SELECT * FROM posts WHERE story_id = ? ORDER BY posted_at DESC, id DESC', id);
-const usedTpl = s.template_id ? one('SELECT name, version FROM templates WHERE id = ?', s.template_id) : null;
+const reels = all(`${REEL_SELECT} WHERE r.story_id = ? ORDER BY r.part, r.variant, r.id`, id);
+const workers = all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name');
+const pages = all('SELECT p.id, p.name, p.active, w.name worker FROM pages p LEFT JOIN workers w ON w.id = p.worker_id ORDER BY p.name');
+const free = new Set(suggestPages(id).map((p) => p.id));
+const [stLabel, stColor] = storyStatus(s, reels);
 const comment = commentText(s.slug);
-const busy = !!s.job;
+const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
 ---
 <Layout title={s.title} pretitle={`Truyện · ${s.genre}`}>
-  {busy && <meta slot="head" http-equiv="refresh" content="5" />}
   <form slot="actions" method="post">
-    <input type="hidden" name="action" value="export" />
-    <button class="btn btn-primary" disabled={!parts.length || busy}><Icon name="upload" /> {s.exported_at ? 'Đăng lại lên blog' : 'Đăng lên blog'}</button>
+    <input type="hidden" name="action" value="publish" />
+    <button class="btn btn-primary" disabled={!parts.length} data-wait="Đang đăng…"><Icon name="upload" /> {s.exported_at ? 'Cập nhật blog' : 'Duyệt + đăng lên blog'}</button>
   </form>
 
-  {busy && (
-    <div class="alert alert-info d-flex align-items-center gap-2">
-      <span class="spinner-border spinner-border-sm"></span>
-      <div>Đang chạy: <b>{STEP_LABEL[s.job] ?? s.job}</b>… Trang tự làm mới mỗi 5 giây, có thể đóng tab và quay lại sau.</div>
-    </div>
-  )}
-  {s.job_error && !busy && (
-    <div class="alert alert-danger">
-      <div class="pre-wrap"><b>Lỗi</b> · {s.job_error}</div>
-      <div class="d-flex gap-2 mt-2">
-        {s.job_error.includes('Cài đặt') && <a href="/settings" class="btn btn-sm">Mở Cài đặt</a>}
-        <form method="post"><input type="hidden" name="action" value="run" />
-          <input type="hidden" name="step" value={parts.length ? (videos[1] ? 'hooks' : 'video') : 'story,video'} />
-          <button class="btn btn-sm btn-danger">Thử lại</button></form>
-      </div>
-    </div>
-  )}
   {error && <div class="alert alert-danger pre-wrap">{error}</div>}
   {ok && <div class="alert alert-success pre-wrap">{ok}</div>}
 
-  <div class="d-flex flex-wrap gap-2 mb-3">
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <span class={`badge bg-${stColor}-lt`}>{stLabel}</span>
     <span class="badge bg-secondary-lt">{parts.length} phần</span>
     <span class="badge bg-secondary-lt">slug: {s.slug}</span>
-    {usedTpl && <span class="badge bg-blue-lt">“{usedTpl.name}” v{usedTpl.version}</span>}
-    <span class="badge bg-purple-lt">{cfg.seedance} · {cfg.seconds}s · {cfg.resolution} · {cfg.aspect} · {cfg.variants} biến thể</span>
-    {s.exported_at
-      ? <a class="badge bg-green-lt" href={`${blogUrl()}/stories/${s.slug}/part-1/`} target="_blank" rel="noopener">Đã lên blog · {s.exported_at} <Icon name="external" /></a>
-      : <span class="badge bg-yellow-lt">chưa lên blog</span>}
+    {s.exported_at && <a class="badge bg-green-lt" href={part1Url(s.slug)} target="_blank" rel="noopener">Part 1 trên blog <Icon name="external" /></a>}
+    {s.source_url && <a class="badge bg-secondary-lt" href={s.source_url} target="_blank" rel="noopener">Reel gốc <Icon name="external" /></a>}
   </div>
 
   <div class="row row-cards">
-    <!-- Chapter 1 video script: the main deliverable, shown first -->
-    {videos[1]?.variants && (
-      <div class="col-12">
-        <div class="card border-primary">
-          <div class="card-header">
-            <h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> Kịch bản video chương 1</h3>
-            <div class="card-actions"><span class="badge bg-purple-lt">{videos[1].settings?.seedance} · {videos[1].settings?.seconds}s · {videos[1].settings?.resolution} · {videos[1].settings?.aspect}</span></div>
-          </div>
-          <div class="row g-0">
-            {videos[1].variants.map((t: string, i: number) => (
-              <div class={`col-lg-${videos[1].variants.length > 1 ? 12 / Math.min(3, videos[1].variants.length) : 12} border-end`}>
-                <div class="p-3">
-                  <div class="d-flex justify-content-between align-items-center mb-2"><b>Video V{i + 1}</b>
-                    <button type="button" class="btn btn-sm btn-primary" data-copy={`#top${i}`}><Icon name="copy" /> Copy</button></div>
-                  <div id={`top${i}`} class="pre-wrap small font-monospace" style="max-height:320px;overflow:auto">{t}</div>
-                </div>
-              </div>
-            ))}
+    <!-- Reels -->
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> Reels</h3>
+          <div class="card-actions d-flex gap-2">
+            <form method="post"><input type="hidden" name="action" value="auto" /><button class="btn btn-sm" disabled={!reels.some((r) => !r.page_id)}>Gợi ý Page cho reel chưa giao</button></form>
+            <a class="btn btn-sm" href="/stories/new"><Icon name="plus" /> Dán thêm reel</a>
           </div>
         </div>
+        <div class="card-body border-bottom">
+          <label class="form-label">Comment đầu tiên (link Part 1)</label>
+          <div class="input-group">
+            <input id="cmt" class="form-control" readonly value={comment} />
+            <button type="button" class="btn" data-copy="#cmt"><Icon name="copy" /> Copy</button>
+          </div>
+          {!s.exported_at && <div class="form-hint text-warning">Chưa lên blog: worker chưa thấy các reel này cho tới khi truyện được duyệt.</div>}
+        </div>
+        {reels.length ? (
+          <div class="table-responsive">
+            <table class="table table-vcenter card-table">
+              <thead><tr><th>Reel</th><th>Giao cho</th><th>Trạng thái</th><th class="text-end">View</th><th></th></tr></thead>
+              <tbody>
+                {reels.map((r) => (
+                  <tr>
+                    <td style="max-width:380px">
+                      <span class="badge bg-primary-lt me-1">{r.variant}</span><span class="badge bg-secondary-lt me-1">P{r.part}</span>
+                      <span class="fw-medium">{r.hook}</span>
+                      <details class="small mt-1">
+                        <summary class="text-secondary">Caption, ảnh bìa, prompt</summary>
+                        <div class="mt-1"><b>Ảnh bìa:</b> {r.cover_text}</div>
+                        <div class="pre-wrap mt-1">{r.caption}</div>
+                        <div class="pre-wrap font-monospace mt-1 text-secondary">{r.prompt}</div>
+                      </details>
+                      {r.note && <div class="small text-secondary">{r.note}</div>}
+                      {r.reel_url && <a class="small" href={r.reel_url} target="_blank" rel="noopener">Xem reel <Icon name="external" /></a>}
+                    </td>
+                    <td colspan="2">
+                      <form method="post" class="d-flex flex-wrap gap-1 align-items-center">
+                        <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
+                        <select name="page" class="form-select form-select-sm" style="width:auto">
+                          <option value="">— Page —</option>
+                          {pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` (${p.worker})` : ''}{p.id !== r.page_id && !free.has(p.id) ? ' ⚠ đã có truyện này' : ''}{!p.active ? ' · nghỉ' : ''}</option>)}
+                        </select>
+                        <select name="worker" class="form-select form-select-sm" style="width:auto">
+                          <option value="">— Worker —</option>
+                          {workers.map((w) => <option value={w.id} selected={w.id === r.worker_id}>{w.name}</option>)}
+                        </select>
+                        <select name="status" class="form-select form-select-sm" style="width:auto">
+                          {STATUS.map(([k, label]) => <option value={k} selected={k === r.status}>{label}</option>)}
+                        </select>
+                        <label class="form-check form-check-inline small m-0" title="Bỏ qua cảnh báo trùng Page"><input type="checkbox" name="confirm" value="1" class="form-check-input" /><span class="form-check-label">Vẫn giao</span></label>
+                        <button class="btn btn-sm btn-icon" title="Lưu"><Icon name="check" /></button>
+                      </form>
+                    </td>
+                    <td class="text-end text-nowrap">{n(r.views)} {r.result && <span class={`badge bg-${RESULT[r.result][1]}-lt`}>{RESULT[r.result][0]}</span>}</td>
+                    <td class="text-nowrap">
+                      {(r.status === 'posted' || r.status === 'done') && (
+                        <form method="post" class="d-inline"><input type="hidden" name="action" value="repost" /><input type="hidden" name="reel" value={r.id} />
+                          <button class="btn btn-sm" title="Đăng video này lên một Page khác">Đăng lại</button></form>
+                      )}
+                      <form method="post" class="d-inline" onsubmit="return confirm('Xóa reel này?')"><input type="hidden" name="action" value="delete-reel" /><input type="hidden" name="reel" value={r.id} />
+                        <button class="btn btn-sm btn-icon btn-ghost-danger" title="Xóa"><Icon name="trash" /></button></form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <div class="card-body text-secondary">Chưa có reel. Dán khối “=== REEL A ===” của Claude ở mục Dán từ Claude (kèm <code>slug: {s.slug}</code>).</div>}
       </div>
-    )}
-    {s.source_url && <div class="col-12"><a href={s.source_url} target="_blank" rel="noopener" class="small"><Icon name="external" /> Reel gốc</a></div>}
+    </div>
 
-    <!-- 0. Source -->
-    {(s.reference || s.idea) && (
-      <div class="col-12">
-        <div class="card"><div class="card-body">
-          <details>
-            <summary class="fw-medium">Nguồn: mô tả reel gốc + truyện mẫu</summary>
-            {s.idea && <p class="mt-3 pre-wrap"><b>Mô tả reel gốc:</b> {s.idea}</p>}
-            <pre class="pre-wrap mt-2 text-secondary">{s.reference}</pre>
-          </details>
-        </div></div>
-      </div>
-    )}
-
-    <!-- 1. Story -->
-    <form id="rewrite" method="post" onsubmit="return confirm('Viết lại sẽ thay toàn bộ nội dung truyện. Tiếp tục?')">
-      <input type="hidden" name="action" value="run" /><input type="hidden" name="step" value="story" />
-    </form>
+    <!-- Story -->
     <div class="col-12">
       <form method="post" class="card">
         <input type="hidden" name="action" value="save" />
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="book" class="text-primary" /> 1. Truyện</h3>
-          <div class="card-actions"><button form="rewrite" class="btn btn-sm" disabled={busy || !(s.reference || s.idea)}><Icon name="sparkles" /> Viết lại truyện</button></div>
-        </div>
+        <div class="card-header"><h3 class="card-title d-flex align-items-center gap-2"><Icon name="book" class="text-primary" /> Nội dung truyện</h3></div>
         <div class="card-body">
           <div class="row g-3">
             <div class="col-md-8"><label class="form-label">Tiêu đề</label><input name="title" class="form-control" value={s.title} /></div>
@@ -160,152 +174,8 @@ const busy = !!s.job;
             </div>
           </div>
         </div>
-        <div class="card-footer text-end"><button class="btn btn-primary" disabled={busy}><Icon name="check" /> Lưu</button></div>
+        <div class="card-footer text-end"><button class="btn btn-primary"><Icon name="check" /> Lưu</button></div>
       </form>
-    </div>
-
-    <!-- 2. Hooks -->
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="sparkles" class="text-primary" /> 2. Hook + tóm tắt (caption Facebook)</h3>
-          <form method="post" class="card-actions"><input type="hidden" name="action" value="run" /><input type="hidden" name="step" value="hooks" />
-            <button class="btn btn-sm btn-primary" disabled={busy || !parts.length}>{hooks ? 'Tạo lại' : 'Tạo hook'}</button></form>
-        </div>
-        <div class="card-body">
-          <div class="mb-3">
-            <label class="form-label">Comment đầu tiên (link Part 1)</label>
-            <div class="input-group">
-              <input id="cmt" class="form-control" readonly value={comment} />
-              <button type="button" class="btn" data-copy="#cmt"><Icon name="copy" /> Copy</button>
-            </div>
-            {!s.exported_at && <div class="form-hint text-warning">Chưa lên blog, link chưa mở được.</div>}
-          </div>
-          {versions.length ? (
-            <div class="row row-cards">
-              {versions.map((v: any, i: number) => (
-                <div class="col-lg-4">
-                  <div class="card card-sm h-100">
-                    <div class="card-header">
-                      <h4 class="card-title">Version {i + 1}</h4>
-                      <div class="card-actions"><button type="button" class="btn btn-sm" data-copy={`#cap${i}`}><Icon name="copy" /> Copy caption</button></div>
-                    </div>
-                    <div class="card-body">
-                      <div id={`cap${i}`} class="pre-wrap"><b>{v.hook}</b>{'\n\n'}{v.summary}</div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : <div class="text-secondary">Chưa có hook.</div>}
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. Images -->
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="eye" class="text-primary" /> 3. Prompt ảnh poster + ảnh tham chiếu</h3>
-          <form method="post" class="card-actions"><input type="hidden" name="action" value="run" /><input type="hidden" name="step" value="images" />
-            <button class="btn btn-sm btn-primary" disabled={busy || !parts.length}>{images ? 'Tạo lại' : 'Tạo prompt ảnh'}</button></form>
-        </div>
-        {images ? (
-          <div class="list-group list-group-flush">
-            {[['Poster', images.poster], ...images.refs.map((r: string, i: number) => [`Ảnh tham chiếu ${i + 1} (video V${i + 1})`, r])].filter(([, t]) => t).map(([label, text], i) => (
-              <div class="list-group-item">
-                <div class="d-flex justify-content-between align-items-center mb-1"><b>{label}</b>
-                  <button type="button" class="btn btn-sm" data-copy={`#img${i}`}><Icon name="copy" /> Copy</button></div>
-                <div id={`img${i}`} class="pre-wrap text-secondary">{text}</div>
-              </div>
-            ))}
-          </div>
-        ) : <div class="card-body text-secondary">Chưa có. Dùng prompt này trong công cụ tạo ảnh, rồi đưa ảnh tham chiếu vào CapCut/Seedance cùng prompt video.</div>}
-      </div>
-    </div>
-
-    <!-- 4. Video -->
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="video" class="text-primary" /> 4. Prompt video</h3>
-        </div>
-        <div class="card-header">
-          <ul class="nav nav-pills card-header-pills flex-wrap">
-            {parts.map((p) => (
-              <li class="nav-item"><a class={`nav-link ${p.n === selPart ? 'active' : ''}`} href={`?part=${p.n}`}>Part {p.n}{videos[p.n] && <Icon name="check" class="ms-1 text-green" />}</a></li>
-            ))}
-          </ul>
-        </div>
-        <div class="card-body">
-          <form method="post" class="row g-2 align-items-end mb-3">
-            <input type="hidden" name="action" value="config" />
-            <div class="col-6 col-md-2"><label class="form-label">Số giây</label><input name="seconds" type="number" min="5" max="120" class="form-control" value={cfg.seconds} /></div>
-            <div class="col-6 col-md-2"><label class="form-label">Khung hình</label><select name="aspect" class="form-select">{['9:16', '16:9', '1:1'].map((a) => <option selected={a === cfg.aspect}>{a}</option>)}</select></div>
-            <div class="col-6 col-md-2"><label class="form-label">Độ phân giải</label><select name="resolution" class="form-select">{['480p', '720p', '1080p'].map((a) => <option selected={a === cfg.resolution}>{a}</option>)}</select></div>
-            <div class="col-6 col-md-2"><label class="form-label">Biến thể</label><input name="variants" type="number" min="1" max="5" class="form-control" value={cfg.variants} /></div>
-            <div class="col-8 col-md-2"><label class="form-label">Model video</label><input name="seedance" class="form-control" value={cfg.seedance} /></div>
-            <div class="col-4 col-md-2"><button class="btn w-100">Lưu cấu hình</button></div>
-          </form>
-          <form method="post" class="mb-3">
-            <input type="hidden" name="action" value="run" /><input type="hidden" name="step" value="video" /><input type="hidden" name="part" value={selPart} />
-            <button class="btn btn-primary" disabled={busy || !parts.length}><Icon name="sparkles" /> {video ? 'Tạo lại' : 'Tạo'} prompt video Part {selPart}</button>
-          </form>
-          {video?.variants ? (
-            <div class="row row-cards">
-              {video.variants.map((t: string, i: number) => (
-                <div class="col-lg-6">
-                  <div class="card card-sm h-100">
-                    <div class="card-status-start bg-primary"></div>
-                    <div class="card-header">
-                      <h4 class="card-title">Video V{i + 1} <span class="badge bg-secondary-lt ms-2">{video.settings?.seconds}s · {video.settings?.aspect}</span></h4>
-                      <div class="card-actions"><button type="button" class="btn btn-sm" data-copy={`#vp${i}`}><Icon name="copy" /> Copy</button></div>
-                    </div>
-                    <div class="card-body"><div id={`vp${i}`} class="pre-wrap small font-monospace">{t}</div></div>
-                    <div class="card-footer"><a class="btn btn-sm" href={`/posts?story=${id}&part=${selPart}&variant=v${i + 1}`}><Icon name="plus" /> Ghi nhận đã đăng V{i + 1}</a></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : video?.shots ? (
-            <>
-              {video.shots.map((sh: any, i: number) => (
-                <div class="mb-3"><b>Shot {i + 1}</b> <button type="button" class="btn btn-sm" data-copy={`#sp${i}`}><Icon name="copy" /> Copy</button>
-                  <p id={`sp${i}`}>{sh.seedance_prompt}</p><div class="text-secondary small">🎙 {sh.voiceover}</div></div>
-              ))}
-              <label class="form-label">Phụ đề .srt</label><textarea id="srt" rows="6" readonly class="form-control font-monospace">{toSrt(video.shots)}</textarea>
-            </>
-          ) : <div class="text-secondary">Chưa có prompt video cho Part {selPart}.</div>}
-        </div>
-      </div>
-    </div>
-
-    <!-- 5. Posts -->
-    <div class="col-12">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title d-flex align-items-center gap-2"><Icon name="list-check" class="text-primary" /> 5. Đã đăng</h3>
-          <div class="card-actions"><a class="btn btn-sm btn-primary" href={`/posts?story=${id}&part=${selPart}`}><Icon name="plus" /> Ghi nhận đã đăng</a></div>
-        </div>
-        {posts.length ? (
-          <div class="table-responsive">
-            <table class="table table-vcenter card-table">
-              <thead><tr><th>Ngày</th><th>Page</th><th>Clone</th><th>Part</th><th>Bản</th><th class="text-end">View</th></tr></thead>
-              <tbody>
-                {posts.map((p) => (
-                  <tr>
-                    <td class="text-secondary">{p.posted_at}</td>
-                    <td>{p.url ? <a href={p.url} target="_blank" rel="noopener">{p.page} <Icon name="external" /></a> : p.page}</td>
-                    <td class="text-secondary">{p.account}</td>
-                    <td>{p.part}</td><td><span class="badge bg-secondary-lt">{p.variant}</span></td>
-                    <td class="text-end fw-medium">{Number(p.views).toLocaleString('en-US')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <div class="card-body text-secondary">Chưa đăng.</div>}
-      </div>
     </div>
   </div>
 </Layout>

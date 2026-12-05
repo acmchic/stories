@@ -1,0 +1,157 @@
+---
+// "Việc của tôi": a worker's reel queue. Each reel has everything needed to make and post it.
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { all, one, run } from '../lib/db.ts';
+import { commentText } from '../lib/blog.ts';
+import { REEL_SELECT, NEXT, statusLabel, statusColor, setStatus, setViews, pageConflicts, suggestPages } from '../lib/reels.ts';
+
+const user = Astro.locals.user;
+const isAdmin = user.role === 'admin';
+const workerId = isAdmin ? Number(Astro.url.searchParams.get('worker')) || 0 : user.id;
+let error = '', ok = '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const g = (k: string) => String(f.get(k) ?? '').trim();
+  const r = one('SELECT * FROM reels WHERE id = ?', Number(g('reel')));
+  try {
+    if (!r) throw new Error('Không tìm thấy reel');
+    const mine = isAdmin || r.worker_id === user.id;
+    switch (g('action')) {
+      case 'claim': {
+        if (!isAdmin && r.worker_id) throw new Error('Reel này đã có người nhận');
+        const page = r.page_id ?? suggestPages(r.story_id, user.id)[0]?.id ?? null;
+        run("UPDATE reels SET worker_id = ?, page_id = ?, updated_at = datetime('now') WHERE id = ?", isAdmin ? workerId || null : user.id, page, r.id);
+        ok = 'Đã nhận reel.';
+        break;
+      }
+      case 'next':
+        if (!mine) throw new Error('Reel này không phải của bạn');
+        if (g('to') === 'posted') {
+          if (!r.page_id) throw new Error('Reel chưa có Page. Nhờ admin giao Page trước khi đăng.');
+          if (pageConflicts(r.story_id, r.page_id, r.id).some((x) => x.status === 'posted' || x.status === 'done'))
+            throw new Error('Page này đã đăng một reel của truyện này rồi. Nhờ admin đổi Page.');
+          if (!g('url')) throw new Error('Dán link reel đã đăng');
+        }
+        setStatus(r.id, g('to'), g('url'));
+        ok = `Đã chuyển sang “${statusLabel(g('to'))}”.`;
+        break;
+      case 'views':
+        if (!mine) throw new Error('Reel này không phải của bạn');
+        setViews(r.id, Number(g('views').replace(/[^\d]/g, '')) || 0);
+        ok = 'Đã lưu view.';
+        break;
+      case 'back':
+        if (!mine) throw new Error('Reel này không phải của bạn');
+        run("UPDATE reels SET status = 'todo', worker_id = ?, updated_at = datetime('now') WHERE id = ?", isAdmin ? r.worker_id : null, r.id);
+        ok = isAdmin ? 'Đã đưa về Chờ làm.' : 'Đã trả reel.';
+        break;
+    }
+  } catch (e: any) {
+    error = e.message;
+  }
+}
+
+const workers = isAdmin ? all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name') : [];
+const mine = all(`${REEL_SELECT} WHERE r.status != 'done' AND s.exported_at IS NOT NULL ${workerId ? 'AND r.worker_id = ?' : 'AND r.worker_id IS NOT NULL'}
+  ORDER BY CASE r.status WHEN 'posted' THEN 0 WHEN 'ready' THEN 1 WHEN 'doing' THEN 2 ELSE 3 END, r.updated_at`, ...(workerId ? [workerId] : []));
+const open = all(`${REEL_SELECT} WHERE r.worker_id IS NULL AND r.status = 'todo' AND s.exported_at IS NOT NULL ORDER BY r.created_at LIMIT 20`);
+const age = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} ngày` : `${h} giờ`);
+---
+<Layout title={isAdmin ? 'Việc của worker' : 'Việc của tôi'} pretitle={isAdmin ? 'Xem như worker' : `Xin chào ${user.name}`}>
+  {error && <div class="alert alert-danger">{error}</div>}
+  {ok && <div class="alert alert-success">{ok}</div>}
+
+  {isAdmin && (
+    <div class="d-flex gap-2 mb-3 flex-wrap">
+      <a class={`btn btn-sm ${!workerId ? 'btn-primary' : ''}`} href="/me">Tất cả</a>
+      {workers.map((w) => <a class={`btn btn-sm ${workerId === w.id ? 'btn-primary' : ''}`} href={`/me?worker=${w.id}`}>{w.name}</a>)}
+    </div>
+  )}
+
+  <div class="row row-cards">
+    {mine.map((r) => {
+      const next = NEXT[r.status];
+      return (
+        <div class="col-12" id={`r${r.id}`}>
+          <div class="card">
+            <div class={`card-status-start bg-${statusColor(r.status)}`}></div>
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">{r.title} <span class="badge bg-primary-lt ms-1">Reel {r.variant} · Part {r.part}</span></h3>
+                <div class="text-secondary small">
+                  Page: {r.page ? (r.page_url ? <a href={r.page_url} target="_blank" rel="noopener">{r.page}</a> : <b>{r.page}</b>) : <span class="text-warning">chưa có</span>}
+                  {isAdmin && <> · {r.worker}</>} · <span class={`badge bg-${statusColor(r.status)}-lt`}>{statusLabel(r.status)}</span> {age(r.hours_in_status)}
+                </div>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="row g-3">
+                <div class="col-lg-6">
+                  <label class="form-label d-flex justify-content-between">Prompt Muse / CapCut <button type="button" class="btn btn-sm" data-copy={`#p${r.id}`}><Icon name="copy" /> Copy</button></label>
+                  <div id={`p${r.id}`} class="pre-wrap small font-monospace border rounded p-2" style="max-height:240px;overflow:auto">{r.prompt}</div>
+                </div>
+                <div class="col-lg-6">
+                  <label class="form-label d-flex justify-content-between">Chữ ảnh bìa <button type="button" class="btn btn-sm" data-copy={`#c${r.id}`}><Icon name="copy" /> Copy</button></label>
+                  <div id={`c${r.id}`} class="fw-bold mb-2">{r.cover_text}</div>
+                  <label class="form-label d-flex justify-content-between">Caption <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy</button></label>
+                  <div id={`cap${r.id}`} class="pre-wrap border rounded p-2 mb-2" style="max-height:140px;overflow:auto">{r.caption}</div>
+                  <label class="form-label">Comment đầu tiên</label>
+                  <div class="input-group input-group-sm">
+                    <input id={`m${r.id}`} class="form-control" readonly value={commentText(r.slug)} />
+                    <button type="button" class="btn" data-copy={`#m${r.id}`}><Icon name="copy" /> Copy</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card-footer d-flex flex-wrap gap-2 align-items-center">
+              {r.status === 'ready' && (
+                <form method="post" class="d-flex gap-2 flex-grow-1">
+                  <input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value="posted" />
+                  <input name="url" type="url" class="form-control" placeholder="Link reel đã đăng: https://www.facebook.com/reel/..." required />
+                  <button class="btn btn-primary text-nowrap"><Icon name="check" /> Đã đăng</button>
+                </form>
+              )}
+              {next && r.status !== 'ready' && (
+                <form method="post"><input type="hidden" name="action" value="next" /><input type="hidden" name="reel" value={r.id} /><input type="hidden" name="to" value={next[0]} />
+                  <button class="btn btn-primary">{next[1]}</button></form>
+              )}
+              {r.status === 'posted' && (
+                <form method="post" class="d-flex gap-2 align-items-center">
+                  <input type="hidden" name="action" value="views" /><input type="hidden" name="reel" value={r.id} />
+                  <a href={r.reel_url} target="_blank" rel="noopener" class="small">Reel <Icon name="external" /></a>
+                  <input name="views" inputmode="numeric" class="form-control" style="width:140px" placeholder="View sau 24h" required />
+                  <button class="btn btn-primary text-nowrap">Lưu view</button>
+                  {r.hours_since_post < 24 && <span class="small text-secondary">nên nhập sau {24 - r.hours_since_post} giờ nữa</span>}
+                </form>
+              )}
+              {(r.status === 'todo' || r.status === 'doing') && (
+                <form method="post" class="ms-auto"><input type="hidden" name="action" value="back" /><input type="hidden" name="reel" value={r.id} />
+                  <button class="btn btn-ghost-secondary btn-sm">{isAdmin ? 'Về Chờ làm' : 'Trả reel'}</button></form>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    })}
+    {!mine.length && <div class="col-12"><div class="empty"><p class="empty-title">Không có reel nào đang chờ</p><p class="empty-subtitle text-secondary">Nhận thêm reel ở danh sách bên dưới.</p></div></div>}
+
+    {open.length > 0 && (
+      <div class="col-12">
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Reel chưa có người làm</h3></div>
+          <div class="list-group list-group-flush">
+            {open.map((r) => (
+              <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <div class="text-truncate"><span class="badge bg-primary-lt me-1">{r.variant} · P{r.part}</span>{r.title} <span class="text-secondary small">· {r.page ?? 'chưa có Page'}</span></div>
+                <form method="post"><input type="hidden" name="action" value="claim" /><input type="hidden" name="reel" value={r.id} />
+                  <button class="btn btn-sm" disabled={isAdmin && !workerId} title={isAdmin && !workerId ? 'Chọn một worker ở trên trước' : ''}>Nhận</button></form>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+</Layout>

@@ -5,14 +5,16 @@ import Icon from '../components/Icon.astro';
 
 const { title, pretitle = 'Story CMS' } = Astro.props;
 const here = Astro.url.pathname;
-const nav = [
-  ['/', 'Dashboard', 'home'],
-  ['/stories', 'Truyện', 'book'],
-  ['/stories/new', 'Tạo truyện', 'pencil-plus'],
-  ['/templates', 'Hook & Prompt', 'template'],
-  ['/posts', 'Nhật ký đăng', 'list-check'],
-  ['/settings', 'Cài đặt', 'settings'],
-];
+const user = Astro.locals.user;
+const nav = user?.role === 'worker'
+  ? [['/me', 'Việc của tôi', 'list-check']]
+  : [
+      ['/', 'Bảng việc', 'home'],
+      ['/stories/new', 'Dán từ Claude', 'pencil-plus'],
+      ['/stories', 'Truyện', 'book'],
+      ['/me', 'Việc của worker', 'list-check'],
+      ['/pages', 'Pages & báo cáo', 'users'],
+    ];
 const active = (h: string) =>
   h === '/' ? here === '/' : h === '/stories' ? here === '/stories' || /^\/stories\/\d+/.test(here) : here.startsWith(h);
 ---
@@ -68,6 +70,7 @@ const active = (h: string) =>
               <button type="button" class="btn btn-icon btn-ghost-secondary" data-theme-toggle title="Sáng / tối">
                 <span class="theme-dark-only"><Icon name="sun" /></span><span class="theme-light-only"><Icon name="moon" /></span>
               </button>
+              <span class="text-secondary small d-none d-lg-inline">{user?.name}</span>
               <a href="/logout" class="btn btn-icon btn-ghost-secondary d-none d-lg-inline-flex" title="Đăng xuất"><Icon name="logout" /></a>
             </div>
           </div>
@@ -103,7 +106,7 @@ const active = (h: string) =>
       setTimeout(() => { b.innerHTML = html; b.classList.remove('btn-success'); }, 1500);
     });
 
-    // Slow LLM / build forms: disable the button and show a spinner
+    // Slow forms (blog build): disable the button and show a spinner
     document.addEventListener('submit', (e) => {
       const b = (e as SubmitEvent).submitter as HTMLButtonElement | null;
       if (b?.dataset.wait) setTimeout(() => {

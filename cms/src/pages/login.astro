@@ -1,17 +1,18 @@
 ---
 import '@tabler/core/dist/css/tabler.min.css';
-import { sessionToken } from '../middleware.ts';
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { login } from '../lib/auth.ts';
 
 let error = '';
+let name = '';
 if (Astro.request.method === 'POST') {
-  const pw = String((await Astro.request.formData()).get('password') ?? '');
-  const h = (s: string) => createHash('sha256').update(s).digest();
-  if (timingSafeEqual(h(pw), h(process.env.ADMIN_PASSWORD ?? ''))) {
-    Astro.cookies.set('cms', sessionToken(), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 });
-    return Astro.redirect('/');
+  const f = await Astro.request.formData();
+  name = String(f.get('name') ?? '').trim();
+  const t = login(name, String(f.get('password') ?? ''));
+  if (t) {
+    Astro.cookies.set('cms', t, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 });
+    return Astro.redirect(name ? '/me' : '/');
   }
-  error = 'Sai mật khẩu';
+  error = name ? 'Sai tên hoặc mã PIN' : 'Sai mật khẩu admin';
 }
 ---
 <!doctype html>
@@ -30,8 +31,12 @@ if (Astro.request.method === 'POST') {
           <h2 class="h2 text-center mb-4">Đăng nhập</h2>
           {error && <div class="alert alert-danger">{error}</div>}
           <div class="mb-3">
-            <label class="form-label">Mật khẩu admin</label>
-            <input type="password" name="password" class="form-control" autofocus required />
+            <label class="form-label">Tên worker</label>
+            <input name="name" class="form-control" value={name} placeholder="Để trống nếu là admin" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Mã PIN / mật khẩu admin</label>
+            <input type="password" name="password" class="form-control" required />
           </div>
           <button class="btn btn-primary w-100">Đăng nhập</button>
         </div>
