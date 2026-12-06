@@ -32,7 +32,13 @@ if (Astro.request.method === 'POST') {
   }
   if (f.get('action') === 'write') {
     for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
-    if (!w.source) error = 'Dán mô tả reel gốc hoặc chapter 1 của truyện mẫu';
+    if (!w.source && w.source_url) {
+      // Only a link: let the worker read the reel itself (same as the "Từ link Facebook" tab).
+      try {
+        const id = enqueueSourceStory({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+        return Astro.redirect(`/jobs/${id}`);
+      } catch (e: any) { error = e.message; }
+    } else if (!w.source) error = 'Dán mô tả reel gốc / chapter 1, hoặc chỉ cần dán link reel gốc';
     else {
       const id = startStoryJob({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
       return Astro.redirect(`/jobs/${id}`);
@@ -109,7 +115,7 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
         <div class="card-body stack">
           <div class="field">
             <label class="label">Mô tả reel gốc hoặc chapter 1 của truyện mẫu</label>
-            <textarea name="source" rows="12" class="textarea" required placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu…">{w.source}</textarea>
+            <textarea name="source" rows="12" class="textarea" placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu… Để trống nếu chỉ có link reel (điền ô Link reel gốc bên dưới): CMS sẽ tự đọc reel.">{w.source}</textarea>
             <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 3 reel cho Part 1.</div>
           </div>
           <div class="grid g-3">
