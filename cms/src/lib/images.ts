@@ -2,7 +2,7 @@
 // Provider is chosen in cms/.env. Without a key the CMS only shows the prompts to copy into Gemini / ChatGPT by hand.
 //   IMAGE_PROVIDER=gemini  GEMINI_API_KEY=...   IMAGE_MODEL=gemini-nano-banana-2.1 (default)
 //   IMAGE_PROVIDER=openai  OPENAI_API_KEY=...   IMAGE_MODEL=gpt-image-2.5-flare   OPENAI_BASE_URL=https://api.openai.com/v1
-//   (any OpenAI-compatible image API works the same way, e.g. Meta Muse Image: set its base URL, key and model)
+//   Meta Muse Image: IMAGE_PROVIDER=openai OPENAI_BASE_URL=https://api.meta.ai/v1 OPENAI_API_KEY=<key dev.meta.ai> IMAGE_MODEL=muse-image-1.0
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { all, one, run } from './db.ts';
@@ -52,12 +52,12 @@ async function openai(prompt: string, aspect: string, refs: string[], key: strin
   let res: Response;
   if (refs.length) {
     const f = new FormData();
-    f.set('model', model); f.set('prompt', prompt); f.set('size', size);
+    f.set('model', model); f.set('prompt', prompt); f.set('size', size); f.set('output_format', 'png');
     for (const r of refs) f.append('image[]', new Blob([await fs.readFile(r)], { type: mimeOf(r) }), path.basename(r));
     res = await fetch(`${base}/images/edits`, { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: f, signal: AbortSignal.timeout(180_000) });
   } else {
     res = await fetch(`${base}/images/generations`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model, prompt, size, n: 1 }), signal: AbortSignal.timeout(180_000) });
+      body: JSON.stringify({ model, prompt, size, n: 1, output_format: 'png' }), signal: AbortSignal.timeout(180_000) });
   }
   const body: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Image API ${res.status}: ${body?.error?.message ?? ''}`.slice(0, 400));
