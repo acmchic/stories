@@ -13,7 +13,7 @@ const ratio = im.aspect.replace(':', ' / ');
   </div>
   <figcaption>
     <div class="row between nowrap"><span class="small strong truncate">{label}</span><span class="small faint">{im.aspect}</span></div>
-    {im.error && <div class="small" style="color:var(--red-fg)">{im.error}</div>}
+    {im.error && <div class="small err" title={im.error}>{im.error}</div>}
     <textarea id={`ip${im.id}`} class="sr" readonly>{im.prompt}</textarea>
     <div class="row" style="gap:4px">
       <button type="button" class="btn btn-sm" data-copy={`#ip${im.id}`} title="Copy prompt"><Icon name="copy" /></button>
@@ -27,6 +27,7 @@ const ratio = im.aspect.replace(':', ' / ');
   </figcaption>
 </figure>
 <style>
+  .err { color: var(--red-fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .tile-img { margin: 0; display: grid; gap: 6px; }
   .frame { border-radius: 8px; overflow: hidden; background: var(--bg-muted, rgba(127,127,127,.12)); display: grid; place-items: center; max-height: 280px; }
   .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }

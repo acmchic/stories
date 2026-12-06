@@ -117,7 +117,10 @@ export function generate(ids: number[]) {
   for (const r of rows) run("UPDATE images SET status = 'running', error = '' WHERE id = ?", r.id);
   (async () => {
     await fs.mkdir(DIR, { recursive: true });
+    let stop = '';
     for (const r of rows) {
+      // A quota/billing error will repeat for every image: stop the queue instead of calling again.
+      if (stop) { run("UPDATE images SET status = 'error', error = ? WHERE id = ?", stop, r.id); continue; }
       try {
         const img = one('SELECT * FROM images WHERE id = ?', r.id);
         const refs = refsFor(img);
@@ -127,7 +130,12 @@ export function generate(ids: number[]) {
         if (img.file) await fs.rm(img.file, { force: true });
         run("UPDATE images SET status = 'done', file = ?, provider = ? WHERE id = ?", file, `${p.name}:${p.model}`, img.id);
       } catch (e: any) {
-        run("UPDATE images SET status = 'error', error = ? WHERE id = ?", String(e.message).slice(0, 500), r.id);
+        const msg = String(e.message);
+        const short = /429|quota|RESOURCE_EXHAUSTED/i.test(msg)
+          ? (/limit: 0|free_tier/i.test(msg) ? 'Hết quota: model ảnh này không có gói miễn phí. Bật billing cho API key (aistudio.google.com → Billing) rồi bấm Tạo lại.' : 'Bị giới hạn tốc độ/quota. Đợi vài phút rồi bấm Tạo lại.')
+          : msg.slice(0, 300);
+        if (/429|quota|RESOURCE_EXHAUSTED|401|403|API key/i.test(msg)) stop = short;
+        run("UPDATE images SET status = 'error', error = ? WHERE id = ?", short, r.id);
       }
     }
   })();
