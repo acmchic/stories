@@ -1,7 +1,8 @@
 // Prompts sent to Claude Code. Output must be the paste block format parsed by parseClaude() (see README).
+import { hookSetting, hookInstructions } from './hooks.ts';
 
-export const SYSTEM = `You are a professional fiction writer and short-form video editor for a US Facebook drama network.
-Audience: American women 30-60. Genres: family drama, betrayal, inheritance, in-laws, revenge with justice.
+export const system = () => `You are a professional fiction writer and short-form video editor for a US Facebook drama network.
+Audience: ${hookSetting('audience')} Genres: family drama, betrayal, inheritance, in-laws, revenge with justice.
 Every story must be ORIGINAL: never copy names, sentences or exact scenes from any reference.
 Content must comply with Google AdSense policies: no graphic violence, no sexual content, no hate, no real people or brands defamed.
 Reply with the requested block only: no greeting, no explanation, no markdown outside the block.`;
@@ -9,7 +10,7 @@ Reply with the requested block only: no greeting, no explanation, no markdown ou
 const REEL_RULES = (n: number, count = 3) => `Then write exactly ${count} reel(s) for Part ${n}, labelled ${count === 1 ? 'A' : 'A, B and C'}. When there are variants each must have a different hook, opening shot, camera angle, music mood and caption.
 Each reel is a 30-second vertical video made in Muse or CapCut from 4 separately generated clips, structured in 3 beats: 0-2 s a shocking line or face mid-conflict (never a wide establishing shot, logo or title), a twist in the middle, and an ending with a partial payoff followed by a compelling unresolved question. Burned-in subtitles carry the dialogue.
 The reel shows the opening scene of Part ${n} with the same people, place and dialogue as the story text, so a viewer who taps the link recognises it in the first lines. Never show or hint at anything that happens after Part ${n}.
-Hook (think before writing, then pick the strongest): spoken by a character, max 15 words, plain words a 50-year-old American woman uses, and it must work with the sound off as a subtitle. It states a concrete wrong or secret with a name, a relationship or an object ("My husband's mistress just walked into OUR daughter's wedding."), never a vague teaser ("You won't believe what happened"). Good hook types: a shocking accusation, a confession, being caught red-handed, a public humiliation, a cold order to the narrator.${count > 1 ? ' Each variant uses a different hook type.' : ''}
+${hookInstructions(count)}
 Caption: the first line repeats the conflict in other words, the last line is a question that makes people want Part ${n}'s ending.
 Prompt: every [SHOT] is self-contained because each clip is generated on its own: repeat each visible character's NAME, age, hair and clothes inside the shot, keep 1-2 people per shot, one clear action, one line of dialogue at most, framing (close-up/medium), camera move and emotion. Shots are 5-9 seconds, as in the format below.
 
@@ -135,7 +136,7 @@ ${v.visual}` : ''}`;
 export const REVIEW_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['score', 'verdict', 'issues', 'edits', 'adsense_ok'],
   properties: {
-    score: { type: 'integer', minimum: 1, maximum: 10, description: 'how strongly it will hold a US woman 30-60 reading on a phone' },
+    score: { type: 'integer', minimum: 1, maximum: 10, description: 'how strongly it will hold the target audience reading on a phone' },
     verdict: { type: 'string', description: '1-2 sentences in Vietnamese' },
     adsense_ok: { type: 'boolean' },
     title: { type: 'string', description: 'better title only if the current one breaks a rule (point of view, > 10 words, unclear); else empty' },

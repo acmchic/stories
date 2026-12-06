@@ -1,7 +1,7 @@
 // Story writing in 3 Claude calls: outline (structured) → write from the outline → editor review with small fixes.
 // Used by "Viết bằng Claude" (jobs.ts) and "Từ link Facebook" (source-jobs.ts).
 import { runClaude } from './claude.ts';
-import { SYSTEM, OUTLINE_SCHEMA, REVIEW_SCHEMA, outlinePrompt, writeFromOutlinePrompt, reviewPrompt } from './prompts.ts';
+import { system, OUTLINE_SCHEMA, REVIEW_SCHEMA, outlinePrompt, writeFromOutlinePrompt, reviewPrompt } from './prompts.ts';
 import { parseClaude, storyChecks, applyEdits, setBlockTitle } from './story.ts';
 
 export type WriteInput = { source: string; parts: number; words: number; genre: string; notes: string; model?: string; reels?: number; visual?: string };
@@ -16,13 +16,13 @@ export async function writeStory(v: WriteInput, stage: (s: string) => void, save
   let outline = saved.outline;
   if (!outline) {
     stage('1/3 Claude lập dàn ý: nhân vật, mốc thời gian, cliffhanger');
-    const r = await runClaude(outlinePrompt(v), SYSTEM, 12 * 60_000, model, undefined, OUTLINE_SCHEMA);
+    const r = await runClaude(outlinePrompt(v), system(), 12 * 60_000, model, undefined, OUTLINE_SCHEMA);
     outline = JSON.parse(r.text); cost += r.cost ?? 0;
   }
   let text = saved.text;
   if (!text) {
     stage('2/3 Claude viết truyện theo dàn ý');
-    const r = await runClaude(writeFromOutlinePrompt({ ...v, outline }), SYSTEM, 25 * 60_000, model);
+    const r = await runClaude(writeFromOutlinePrompt({ ...v, outline }), system(), 25 * 60_000, model);
     text = r.text; cost += r.cost ?? 0;
   }
   stage('3/3 Biên tập viên kiểm tra và sửa lỗi nhỏ');

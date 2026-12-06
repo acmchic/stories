@@ -1,0 +1,61 @@
+---
+// Hook: audience, hook rules and hook types sent to Claude for every reel. Editable; empty = defaults.
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { all } from '../lib/db.ts';
+import { HOOK_DEFAULTS, hookSetting, saveHookSetting, hookInstructions, type HookKey } from '../lib/hooks.ts';
+
+let ok = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const keys: HookKey[] = ['audience', 'rules', 'types'];
+  if (f.get('action') === 'reset') { for (const k of keys) saveHookSetting(k, HOOK_DEFAULTS[k]); ok = 'Đã khôi phục mặc định.'; }
+  else { for (const k of keys) saveHookSetting(k, String(f.get(k) ?? '')); ok = 'Đã lưu. Truyện và reel viết từ giờ dùng cài đặt mới.'; }
+}
+const v = { audience: hookSetting('audience'), rules: hookSetting('rules'), types: hookSetting('types') };
+const top = all(`SELECT r.hook, r.variant, r.part, r.views, s.title, s.id story_id FROM reels r JOIN stories s ON s.id = r.story_id
+  WHERE r.views IS NOT NULL AND r.hook != '' ORDER BY r.views DESC LIMIT 15`);
+const num = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
+---
+<Layout title="Hook" pretitle="Cài đặt viết reel">
+  {ok && <div class="alert alert-ok">{ok}</div>}
+  <div class="grid g-7-5">
+    <form method="post" class="card">
+      <div class="card-head"><h3><Icon name="template" /> Quy tắc hook</h3><span class="small faint">Viết bằng tiếng Anh để Claude làm theo sát nhất</span></div>
+      <div class="card-body stack">
+        <div class="field">
+          <label class="label">Khán giả</label>
+          <textarea name="audience" rows="2" class="textarea">{v.audience}</textarea>
+          <div class="hint">Áp dụng cho cả truyện lẫn reel.</div>
+        </div>
+        <div class="field">
+          <label class="label">Quy tắc viết hook</label>
+          <textarea name="rules" rows="6" class="textarea">{v.rules}</textarea>
+        </div>
+        <div class="field">
+          <label class="label">Kiểu hook (mỗi dòng: tên | câu ví dụ)</label>
+          <textarea name="types" rows="8" class="textarea mono">{v.types}</textarea>
+          <div class="hint">Khi viết 3 reel A/B/C, mỗi reel dùng một kiểu khác nhau. Thêm/xoá dòng để đổi kiểu.</div>
+        </div>
+        <details><summary class="small">Xem đoạn gửi cho Claude</summary><pre class="small mono" style="white-space:pre-wrap">{hookInstructions(3)}</pre></details>
+      </div>
+      <div class="card-foot">
+        <button name="action" value="reset" class="btn" formnovalidate>Khôi phục mặc định</button>
+        <span class="grow"></span>
+        <button name="action" value="save" class="btn btn-primary"><Icon name="check" /> Lưu</button>
+      </div>
+    </form>
+
+    <section class="card" style="align-self:start">
+      <div class="card-head"><h3>Hook nhiều view nhất</h3><span class="small faint">Từ view đã nhập</span></div>
+      <div class="card-body stack">
+        {top.length ? top.map((r) => (
+          <div>
+            <div class="strong">“{r.hook}”</div>
+            <div class="small faint"><a href={`/stories/${r.story_id}`}>{r.title}</a> · {r.variant} · P{r.part} · {num(r.views)} view</div>
+          </div>
+        )) : <div class="small faint">Chưa có reel nào được nhập view. Khi có, các hook tốt nhất hiện ở đây để bạn lấy làm ví dụ.</div>}
+      </div>
+    </section>
+  </div>
+</Layout>
