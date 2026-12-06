@@ -7,7 +7,11 @@ Content must comply with Google AdSense policies: no graphic violence, no sexual
 Reply with the requested block only: no greeting, no explanation, no markdown outside the block.`;
 
 const REEL_RULES = (n: number, count = 3) => `Then write exactly ${count} reel(s) for Part ${n}, labelled ${count === 1 ? 'A' : 'A, B and C'}. When there are variants each must have a different hook, opening shot, camera angle, music mood and caption.
-Each reel is a 30-second vertical video made in Muse or CapCut, structured in 3 beats: 0-2 s a shocking line or face mid-conflict (never a wide establishing shot, logo or title), a twist in the middle, and an ending with a partial payoff followed by a compelling unresolved question. Burned-in subtitles carry the dialogue.
+Each reel is a 30-second vertical video made in Muse or CapCut from 4 separately generated clips, structured in 3 beats: 0-2 s a shocking line or face mid-conflict (never a wide establishing shot, logo or title), a twist in the middle, and an ending with a partial payoff followed by a compelling unresolved question. Burned-in subtitles carry the dialogue.
+The reel shows the opening scene of Part ${n} with the same people, place and dialogue as the story text, so a viewer who taps the link recognises it in the first lines. Never show or hint at anything that happens after Part ${n}.
+Hook (think before writing, then pick the strongest): spoken by a character, max 15 words, plain words a 50-year-old American woman uses, and it must work with the sound off as a subtitle. It states a concrete wrong or secret with a name, a relationship or an object ("My husband's mistress just walked into OUR daughter's wedding."), never a vague teaser ("You won't believe what happened"). Good hook types: a shocking accusation, a confession, being caught red-handed, a public humiliation, a cold order to the narrator. The 3 variants use 3 different hook types.
+Caption: the first line repeats the conflict in other words, the last line is a question that makes people want Part ${n}'s ending.
+Prompt: every [SHOT] is self-contained because each clip is generated on its own: repeat each visible character's NAME, age, hair and clothes inside the shot, keep 1-2 people per shot, one clear action, one line of dialogue at most, framing (close-up/medium), camera move and emotion. Shots are 5-9 seconds, as in the format below.
 
 Reel format (keys exactly as written, one reel after another):
 === REEL A ===
@@ -143,7 +147,7 @@ export const REVIEW_SCHEMA = {
   },
 };
 
-export function reviewPrompt(v: { title: string; body: string; outline?: any; checks: string[] }) {
+export function reviewPrompt(v: { title: string; body: string; outline?: any; checks: string[]; reels?: string }) {
   return `You are the senior editor of a US Facebook drama-story site. Review this story before it is published.
 Check: logic and plausibility (weekdays, opening hours, ages, legal steps), timeline, character continuity, whether every setup pays off, pacing (does each part end on a real cliffhanger, is Part 1 fast enough for a reader coming from a reel), title (max 10 words, narrator's point of view), Google AdSense safety, and that nothing reads copied.
 ${v.checks.length ? `Automatic checks already found:\n- ${v.checks.join('\n- ')}\n` : ''}${v.outline ? `Outline it was written from:\n${JSON.stringify({ narrator: v.outline.narrator, characters: v.outline.characters, timeline: v.outline.timeline, setups: v.outline.setups })}\n` : ''}
@@ -151,7 +155,12 @@ Fix what you can with small exact edits (copy the "find" text exactly from the s
 TITLE: ${v.title}
 """
 ${v.body}
-"""`;
+"""${v.reels ? `
+Also check the reels below against Part 1: names, ages, looks and dialogue match the story, the reel opens on Part 1's opening scene, nothing after Part 1 is revealed, the hook is concrete (a named wrong or secret, max 15 words) and the 3 hooks differ. Fix reel lines with the same kind of small exact edits.
+REELS:
+"""
+${v.reels}
+"""` : ''}`;
 }
 
 export const CAST_SCHEMA = {

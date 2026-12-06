@@ -31,7 +31,7 @@ export async function writeStory(v: WriteInput, stage: (s: string) => void, save
   const checks = storyChecks(p.story, { parts: v.parts, words: v.words, source: v.source });
   let review: Review;
   try {
-    const r = await runClaude(reviewPrompt({ title: p.story.title, body: p.story.body, outline, checks }), EDITOR, 12 * 60_000, model, undefined, REVIEW_SCHEMA);
+    const r = await runClaude(reviewPrompt({ title: p.story.title, body: p.story.body, outline, checks, reels: text.includes('=== REEL') ? text.slice(text.indexOf('=== REEL')) : '' }), EDITOR, 12 * 60_000, model, undefined, REVIEW_SCHEMA);
     cost += r.cost ?? 0;
     const j = JSON.parse(r.text);
     const e = applyEdits(text, j.edits || []);
