@@ -9,11 +9,13 @@ export const MODELS = [['opus', 'Opus (hay nhất)'], ['sonnet', 'Sonnet (nhanh,
 // The CLI's own default model may need extra usage credits, so a model is always passed.
 export const defaultModel = () => process.env.CLAUDE_MODEL || 'opus';
 
-export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel(), browser?: { config: string; schema: object }): Promise<ClaudeResult> {
+/** browser: restricted MCP browser + JSON schema (source reader). schema alone: structured JSON reply without any tools. */
+export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel(), browser?: { config: string; schema: object }, schema?: object): Promise<ClaudeResult> {
   const bin = process.env.CLAUDE_BIN || 'claude';
   const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', system];
   args.push('--model', model);
   if (browser) args.push('--mcp-config', browser.config, '--allowedTools', 'mcp__source_browser__browse', '--json-schema', JSON.stringify(browser.schema), '--max-turns', '60', '--disable-slash-commands', '--settings', '{"disableAllHooks":true}');
+  else if (schema) args.push('--json-schema', JSON.stringify(schema));
   if (process.env.CLAUDE_EFFORT) args.push('--effort', process.env.CLAUDE_EFFORT);
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {

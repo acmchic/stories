@@ -34,7 +34,7 @@ export function facebookUrl(value: string) {
 }
 
 export type ObservedPage = { url: string; title: string; text: string };
-export type SourceEvidence = { status: string; summary: string; chapter_urls: string[]; incomplete: boolean; pages: ObservedPage[]; cost?: number };
+export type SourceEvidence = { status: string; summary: string; chapter_urls: string[]; incomplete: boolean; pages: ObservedPage[]; cost?: number; visual?: string };
 
 export function sourceEvidence(result: any, observed: ObservedPage[]): SourceEvidence {
   if (!result || !['ok', 'needs_login', 'not_found', 'blocked'].includes(result.status) || typeof result.summary !== 'string' || !Array.isArray(result.chapter_urls) || typeof result.incomplete !== 'boolean') throw new Error('Kết quả đọc nguồn sai định dạng');

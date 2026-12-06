@@ -44,6 +44,14 @@ Browser chạy **phiên công khai riêng cho mỗi job**, không dùng cookie t
 
 Agent không có Bash/Read/Edit và không được nhập form, đăng bài, upload, download, eval. Link và mọi nội dung web được xem là dữ liệu không tin cậy. Bridge giới hạn bước, HTTPS, host công khai và domain browser; khi deploy vẫn nên chặn network nội bộ/metadata cloud ở cấp container/firewall. `CLAUDE_BROWSER_MODEL` mặc định sonnet; model viết truyện theo lựa chọn trên form.
 
+### Viết 3 bước, nhân vật và ảnh (mới)
+
+Mỗi lần viết truyện (tay hoặc từ link) chạy 3 bước: **dàn ý** (tên, tuổi, ngoại hình cố định, mốc thời gian, beat từng Part, cài/đặt) → **viết theo dàn ý** (Part 1 600–900 từ, mở bằng đúng cảnh reel) → **biên tập** (chấm điểm, kiểm tra logic/thời gian/AdSense, tự sửa lỗi nhỏ). Kết quả hiện ở thẻ **Báo cáo biên tập** trong trang truyện; nút **Biên tập** chạy lại bước này cho truyện cũ.
+
+Thẻ **Nhân vật & ảnh**: lấy danh sách nhân vật (truyện cũ chưa có thì bấm **Lấy nhân vật**), tạo ảnh nhân vật, bìa blog; mỗi reel có **Tạo khung hình + bìa** (khung hình đầu cho từng [SHOT] để đưa vào Seedance/Muse làm ảnh đầu, cộng bìa reel 9:16). Ảnh nhân vật được gửi kèm làm tham chiếu để mặt và quần áo giống nhau giữa các ảnh. Chọn nhà cung cấp trong `.env` (`IMAGE_PROVIDER`, `GEMINI_API_KEY` hoặc `OPENAI_API_KEY`/`OPENAI_BASE_URL`, `IMAGE_MODEL`). Không có key: CMS vẫn hiện prompt để copy sang Gemini/ChatGPT và có nút tải ảnh lên. Ảnh nằm ở `data/images`.
+
+Khi đọc link Facebook, browser chụp 2 khung hình reel gốc; model vision (`VISION_MODEL`) chỉ tả phong cách bằng chữ (góc máy, ánh sáng, màu), rồi ảnh bị xoá. Ảnh gốc không bao giờ được dùng làm tham chiếu tạo ảnh/video, và mô tả không nhắc tới mặt người thật.
+
 1. Admin mở **Viết truyện mới**, dán mô tả reel gốc / chapter 1, bấm Viết. Claude Code chạy nền (3–10 phút) rồi CMS tự lưu truyện Nháp + 3 reel cho Part 1. Trong trang truyện có nút **Viết reel** cho Part khác.
 2. Admin đọc, sửa, bấm **Duyệt + đăng lên blog**. CMS tự gợi ý Page (và worker của Page) cho từng reel.
 3. Worker đăng nhập bằng tên + PIN, mở **Việc của tôi**: Bắt đầu làm → Đã có video → dán link reel (Đã đăng) → nhập view sau 24 giờ.

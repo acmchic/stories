@@ -74,6 +74,21 @@ CREATE TABLE IF NOT EXISTS jobs (
   finished_at TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS images (
+  id INTEGER PRIMARY KEY,
+  story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+  reel_id INTEGER REFERENCES reels(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                 -- character | shot | cover_reel | cover_blog
+  ref TEXT DEFAULT '',                -- character name or shot number
+  aspect TEXT DEFAULT '9:16',
+  prompt TEXT NOT NULL,
+  file TEXT DEFAULT '',               -- data/images/<id>.<ext>
+  provider TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'prompt', -- prompt (copy by hand) | running | done | error
+  error TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE (story_id, reel_id, kind, ref)
+);
 `);
 
 // Columns from the first release that are still used (ALTER fails harmlessly if present)
@@ -83,6 +98,9 @@ for (const sql of [
   "ALTER TABLE jobs ADD COLUMN stage TEXT DEFAULT ''",
   "ALTER TABLE jobs ADD COLUMN source_json TEXT DEFAULT ''",
   "ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT",
+  "ALTER TABLE jobs ADD COLUMN outline_json TEXT DEFAULT ''",   // step 1 of the writing pipeline (kept for resume)
+  "ALTER TABLE stories ADD COLUMN outline_json TEXT DEFAULT ''", // characters (looks for images), timeline, cliffhangers
+  "ALTER TABLE stories ADD COLUMN review_json TEXT DEFAULT ''",  // editor report: score, issues, applied fixes
 ]) { try { db.exec(sql); } catch {} }
 
 // A restarted server has no running Claude processes

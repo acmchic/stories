@@ -79,3 +79,19 @@ test('csv + views import', () => {
 test('slugify', () => {
   assert.equal(slugify("My Husband's Second Phone!"), 'my-husbands-second-phone');
 });
+
+import { overlap, storyChecks, applyEdits, setBlockTitle } from './story.ts';
+
+test('editor helpers', () => {
+  const src = 'the quick brown fox jumps over the lazy dog every single morning before work';
+  assert.ok(overlap(src, src) > 0.9);
+  assert.equal(overlap('a completely different sentence about a farm and a phone call at night', src), 0);
+  const c = storyChecks({ title: 'One two three four five six seven eight nine ten eleven', body: '## Part 1: A\nx\n## Part 3: B\ny' }, { parts: 2, words: 100 });
+  assert.ok(c.some((m) => m.includes('11 từ')));
+  assert.ok(c.some((m) => m.includes('sai thứ tự')));
+  const e = applyEdits('Hello world. Hello world. Unique line.', [{ find: 'Unique line.', replace: 'Fixed line.' }, { find: 'Hello world.', replace: 'x' }, { find: 'Missing', replace: 'y' }]);
+  assert.equal(e.text, 'Hello world. Hello world. Fixed line.');
+  assert.equal(e.applied.length, 1);
+  assert.equal(e.skipped.length, 2);
+  assert.equal(setBlockTitle('---\ntitle: Old\nslug: s\n---\n## Part 1: A', 'New "One"'), '---\ntitle: "New \\"One\\""\nslug: s\n---\n## Part 1: A');
+});

@@ -30,7 +30,13 @@ test('source worker resumes cached reference and saves a story only once', async
   const dir = await mkdtemp(path.join(os.tmpdir(), 'story-worker-test-'));
   try {
     const fake = path.join(dir, 'claude.cjs');
-    await writeFile(fake, `#!/usr/bin/env node\nprocess.stdin.resume(); process.stdin.on('end',()=>console.log(JSON.stringify({result:${JSON.stringify('---\ntitle: A New Story\nslug: a-new-story\ndescription: Test\ngenre: Drama\n---\n## Part 1: Start\nAn original narrative.\n=== REEL A ===\npart: 1\nhook: An unexpected letter.\ncaption: Read the story.\nprompt: Vertical 9:16, 30 seconds.\n')}, total_cost_usd:0})));`, { mode: 0o700 });
+    // Fake Claude CLI: outline call (schema with "titles"), editor call (schema with "edits"), otherwise the story block.
+    const story = '---\ntitle: A New Story\nslug: a-new-story\ndescription: Test\ngenre: Drama\n---\n## Part 1: Start\nAn original narrative.\n=== REEL A ===\npart: 1\nhook: An unexpected letter.\ncaption: Read the story.\nprompt: Vertical 9:16, 30 seconds.\n';
+    const outline = { titles: ['A', 'B', 'C', 'D', 'E'], title: 'A New Story', narrator: 'Ann', premise: 'p', characters: [{ name: 'Ann Lee', age: 40, role: 'narrator', look: 'red coat' }], timeline: [], parts: [], setups: [], reel_scene: 'a letter' };
+    const review = { score: 8, verdict: 'Tốt', adsense_ok: true, issues: [], edits: [{ find: 'An original narrative.', replace: 'An original, reviewed narrative.' }] };
+    await writeFile(fake, `#!/usr/bin/env node
+const a = process.argv.join(' '); process.stdin.resume();
+process.stdin.on('end', () => console.log(JSON.stringify(a.includes('"titles"') ? { structured_output: ${JSON.stringify(outline)} } : a.includes('"edits"') ? { structured_output: ${JSON.stringify(review)} } : { result: ${JSON.stringify(story)}, total_cost_usd: 0 })));`, { mode: 0o700 });
     const module = new URL('./source-jobs.ts', import.meta.url).href;
     const dbModule = new URL('./db.ts', import.meta.url).href;
     const code = `import {enqueueSourceStory, processSourceJob} from ${JSON.stringify(module)};
@@ -40,8 +46,9 @@ test('source worker resumes cached reference and saves a story only once', async
       run('UPDATE jobs SET source_json=? WHERE id=?',JSON.stringify(evidence),id);
       await processSourceJob(one('SELECT * FROM jobs WHERE id=?',id));
       await processSourceJob(one('SELECT * FROM jobs WHERE id=?',id));
-      console.log(JSON.stringify({status:one('SELECT status FROM jobs WHERE id=?',id).status,stories:one('SELECT COUNT(*) n FROM stories').n,reels:one('SELECT COUNT(*) n FROM reels').n}));`;
+      const st=one('SELECT * FROM stories');
+      console.log(JSON.stringify({status:one('SELECT status FROM jobs WHERE id=?',id).status,stories:one('SELECT COUNT(*) n FROM stories').n,reels:one('SELECT COUNT(*) n FROM reels').n,edited:st.body.includes('reviewed'),cast:JSON.parse(st.outline_json).characters.length,score:JSON.parse(st.review_json).score}));`;
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: dir, env: { ...process.env, CLAUDE_BIN: fake }, timeout: 15000 });
-    assert.deepEqual(JSON.parse(stdout.trim()), { status: 'done', stories: 1, reels: 1 });
+    assert.deepEqual(JSON.parse(stdout.trim()), { status: 'done', stories: 1, reels: 1, edited: true, cast: 1, score: 8 });
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

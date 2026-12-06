@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { runClaude } from './claude.ts';
+import { describeStyle } from './images.ts';
 import { SOURCE_SCHEMA, facebookUrl, sourceEvidence } from './source-contract.ts';
 
 export async function readSource(jobId: number, reel: string) {
@@ -19,5 +20,10 @@ export async function readSource(jobId: number, reel: string) {
   const observed = JSON.parse(await fs.readFile(path.join(dir, 'observed.json'), 'utf8').catch(() => '[]'));
   const result = sourceEvidence(JSON.parse(r.text), observed);
   result.cost = r.cost;
+  // Frames are only turned into a style description, then deleted.
+  const frames = ['frame-1.png', 'frame-2.png'].map(f => path.join(dir, f));
+  const present = (await Promise.all(frames.map(f => fs.stat(f).then(s => s.size > 5000 ? f : '', () => '')))).filter(Boolean);
+  try { result.visual = await describeStyle(present) || undefined; } catch (e: any) { console.warn('style analysis skipped:', e.message); }
+  await Promise.all(frames.map(f => fs.rm(f, { force: true })));
   return result;
 }

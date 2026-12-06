@@ -145,3 +145,55 @@ export function reelResult(views: number, pageAvg: number | null, pageCount: num
   if (avg == null || avg <= 0) return views >= 1000 ? 'win' : views < 200 ? 'fail' : 'normal';
   return views > avg ? 'win' : views < avg / 3 ? 'fail' : 'normal';
 }
+
+// ---------- Editor helpers (pipeline.ts) ----------
+
+const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean);
+
+/** Share of the story's 8-word sequences that also appear in the source (0..1). High = copied text. */
+export function overlap(story: string, source: string, n = 8) {
+  const norm = (t: string) => wordsOf(t.toLowerCase().replace(/[^a-z0-9'\s]/g, ' '));
+  const grams = (w: string[]) => { const s = new Set<string>(); for (let i = 0; i + n <= w.length; i++) s.add(w.slice(i, i + n).join(' ')); return s; };
+  const a = grams(norm(story)), b = grams(norm(source));
+  if (!a.size || !b.size) return 0;
+  let hit = 0; for (const g of a) if (b.has(g)) hit++;
+  return hit / a.size;
+}
+
+/** Rule checks that need no model. Messages are Vietnamese, shown in the CMS. */
+export function storyChecks(s: { title: string; body: string }, o: { parts: number; words: number; source?: string }) {
+  const out: string[] = [];
+  const tw = wordsOf(s.title).length;
+  if (tw > 10) out.push(`Tiêu đề dài ${tw} từ (nên ≤ 10).`);
+  const parts = splitParts(s.body);
+  if (parts.length !== o.parts) out.push(`Có ${parts.length} part, cấu hình là ${o.parts}.`);
+  parts.forEach((p, i) => { if (p.n !== i + 1) out.push(`Part ${p.n} sai thứ tự.`); });
+  for (const p of parts) {
+    const w = wordsOf(p.text).length;
+    if (w > o.words) out.push(`Part ${p.n} dài ${w} từ (giới hạn ${o.words}).`);
+    if (p.n === 1 && w > 1000) out.push(`Part 1 dài ${w} từ: người từ reel sang cần vào cảnh chính nhanh (nên 600–900).`);
+  }
+  if (o.source) {
+    const r = overlap(s.body, o.source);
+    if (r > 0.02) out.push(`${Math.round(r * 100)}% cụm 8 từ trùng với truyện nguồn: có đoạn bị chép.`);
+  }
+  return out;
+}
+
+/** Apply editor find/replace edits that match exactly once; report the rest. */
+export function applyEdits(text: string, edits: { find: string; replace: string }[]) {
+  const applied: string[] = [], skipped: string[] = [];
+  for (const e of edits) {
+    const find = e.find?.trim();
+    if (!find || find === e.replace?.trim()) continue;
+    const first = text.indexOf(find);
+    if (first < 0 || text.indexOf(find, first + 1) >= 0) { skipped.push(find); continue; }
+    text = text.slice(0, first) + e.replace.trim() + text.slice(first + find.length);
+    applied.push(find);
+  }
+  return { text, applied, skipped };
+}
+
+/** Replace the title: line of a Claude block's front matter. */
+export const setBlockTitle = (text: string, title: string) =>
+  text.replace(/^(---\n[\s\S]*?^title:)[^\n]*$/m, `$1 ${JSON.stringify(title)}`);
