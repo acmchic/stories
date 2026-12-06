@@ -219,10 +219,14 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
                   <summary>Caption, ảnh bìa, prompt</summary>
                   <div class="copybox mt-2">
                     <div class="cover-text">{r.cover_text}</div>
-                    <div class="pre mt-2">{r.caption}</div>
-                    <div class="pre mono muted mt-2">{r.prompt}</div>
+                    <div class="pre mt-2" id={`cap${r.id}`}>{r.caption}</div>
+                    <div class="pre mono muted mt-2" id={`pr${r.id}`}>{r.prompt}</div>
                   </div>
                 </details>
+                <div class="row mt-2" style="gap:6px">
+                  <button type="button" class="btn btn-sm btn-primary" data-copy={`#pr${r.id}`}><Icon name="copy" /> Copy prompt video</button>
+                  <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy caption</button>
+                </div>
                 {cast.length > 0 && (
                   <form method="post" class="mt-2">
                     <input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="reel" /><input type="hidden" name="reel" value={r.id} />
