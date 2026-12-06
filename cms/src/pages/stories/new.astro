@@ -11,16 +11,25 @@ import { addReels, uniqueSlug } from '../../lib/reels.ts';
 import { all } from '../../lib/db.ts';
 import { startStoryJob } from '../../lib/jobs.ts';
 import { MODELS, defaultModel } from '../../lib/claude.ts';
+import { enqueueSourceStory } from '../../lib/source-jobs.ts';
 
 let error = '';
 let text = '', source_url = '';
-let tab = Astro.url.searchParams.get('tab') === 'paste' ? 'paste' : 'write';
+let tab = ['paste', 'write'].includes(Astro.url.searchParams.get('tab') || '') ? Astro.url.searchParams.get('tab')! : 'source';
 const w: Record<string, string> = { source: '', source_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '', model: defaultModel() };
 let preview: ReturnType<typeof parseClaude> | null = null;
 let target: any = null;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
+  if (f.get('action') === 'source') {
+    tab = 'source';
+    for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
+    try {
+      const id = enqueueSourceStory({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 5)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+      return Astro.redirect(`/jobs/${id}`);
+    } catch (e: any) { error = e.message; }
+  }
   if (f.get('action') === 'write') {
     for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
     if (!w.source) error = 'Dán mô tả reel gốc hoặc chapter 1 của truyện mẫu';
@@ -29,7 +38,7 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`/jobs/${id}`);
     }
   }
-  if (f.get('action') !== 'write') tab = 'paste';
+  if (!['write', 'source'].includes(String(f.get('action')))) tab = 'paste';
   text = String(f.get('text') ?? '');
   source_url = String(f.get('source_url') ?? '').trim();
   if (tab === 'paste') try {
@@ -61,20 +70,41 @@ if (Astro.request.method === 'POST') {
   }
 }
 const jobs = all(`SELECT j.*, s.title FROM jobs j LEFT JOIN stories s ON s.id = j.story_id ORDER BY j.id DESC LIMIT 8`);
-const JOB: Record<string, [string, string]> = { running: ['Đang viết', 'blue'], done: ['Xong', 'green'], error: ['Lỗi', 'red'] };
+const JOB: Record<string, [string, string]> = { queued: ['Chờ worker', 'secondary'], running: ['Đang chạy', 'blue'], done: ['Xong', 'green'], error: ['Lỗi', 'red'], needs_login: ['Cần đăng nhập', 'orange'], blocked: ['Nguồn bị chặn', 'orange'], not_found: ['Chưa có nguồn', 'orange'] };
 const parts = preview?.story ? splitParts(preview.story.body) : [];
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 ---
 <Layout title="Viết truyện mới" pretitle="Truyện">
   {error && <div class="alert alert-err">{error}</div>}
   <div class="seg mb-3">
-    <a class={tab === 'write' ? 'on' : ''} href="/stories/new">Viết bằng Claude</a>
+    <a class={tab === 'source' ? 'on' : ''} href="/stories/new">Từ link Facebook</a>
+    <a class={tab === 'write' ? 'on' : ''} href="/stories/new?tab=write">Viết bằng Claude</a>
     <a class={tab === 'paste' ? 'on' : ''} href="/stories/new?tab=paste">Dán thủ công</a>
   </div>
 
-  {tab === 'write' ? (
+  {tab === 'source' && (
+    <section class="card mb-3">
+      <div class="card-head"><h3>Dán link reel → Run</h3><span class="badge b-accent">Sonnet đọc browser</span></div>
+      <form method="post">
+        <input type="hidden" name="action" value="source" />
+        <div class="card-body stack">
+          <div class="field"><label class="label">Link reel Facebook</label><input name="source_url" type="url" class="input" required value={w.source_url} placeholder="https://www.facebook.com/reel/..." /></div>
+          <div class="hint">Tự mở caption; nếu chưa có link truyện thì đọc comment đầu/chủ Page. Đọc các chương rồi viết một truyện mới. Chỉ lấy nội dung công khai, không đăng bài hay đăng nhập thay bạn.</div>
+          <div class="grid g-3">
+            <div class="field"><label class="label">Số chương</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts === '8' ? '5' : w.parts} required /></div>
+            <div class="field"><label class="label">Tối đa từ/chương</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} required /></div>
+            <div class="field"><label class="label">Model viết truyện</label><select name="model" class="select">{MODELS.map(([v,l]) => <option value={v} selected={v === w.model}>{l}</option>)}</select></div>
+          </div>
+          <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
+          <div class="field"><label class="label">Ghi chú (tuỳ chọn)</label><input name="notes" class="input" value={w.notes} placeholder="Điểm bạn thích ở reel, nhân vật hoặc kết thúc mong muốn" /></div>
+        </div>
+        <div class="card-foot"><span class="small faint grow">Chạy nền, có thể đóng tab. Kết quả được lưu nháp để duyệt.</span><button class="btn btn-primary" data-wait="Đang gửi…">Run →</button></div>
+      </form>
+    </section>
+  )}
+  {tab !== 'paste' ? (
     <div class="grid g-7-5">
-      <form method="post" class="card">
+      <form method="post" class="card" hidden={tab === 'source'}>
         <input type="hidden" name="action" value="write" />
         <div class="card-body stack">
           <div class="field">
@@ -104,10 +134,10 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
           {jobs.map((j) => (
             <a href={j.status === 'done' && j.story_id ? `/stories/${j.story_id}` : `/jobs/${j.id}`}>
               <div class="row between nowrap">
-                <span class="truncate strong">{j.title ?? (j.kind === 'reels' ? 'Viết reel' : JSON.parse(j.input_json).source?.slice(0, 50) + '…')}</span>
-                <span class={`badge dot b-${JOB[j.status][1]}`}>{JOB[j.status][0]}</span>
+                <span class="truncate strong">{j.title ?? (j.kind === 'source-story' ? JSON.parse(j.input_json).source_url : j.kind === 'reels' ? 'Viết reel' : JSON.parse(j.input_json).source?.slice(0, 50) + '…')}</span>
+                <span class={`badge dot b-${(JOB[j.status] || JOB.error)[1]}`}>{(JOB[j.status] || JOB.error)[0]}</span>
               </div>
-              <div class="small faint">{j.kind === 'reels' ? `Reel Part ${JSON.parse(j.input_json).part}` : 'Truyện + 3 reel'} · {j.created_at.slice(5, 16)}</div>
+              <div class="small faint">{j.stage || (j.kind === 'reels' ? `Reel Part ${JSON.parse(j.input_json).part}` : 'Truyện + reel')} · {j.created_at.slice(5, 16)}</div>
             </a>
           ))}
           {!jobs.length && <div class="muted">Chưa có lần viết nào.</div>}

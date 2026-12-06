@@ -13,6 +13,37 @@ npm test
 
 ## Luồng
 
+### Tự đọc link Facebook (mới)
+
+Mở **Viết truyện mới → Từ link Facebook**, dán URL reel rồi bấm **Run**. Sonnet điều khiển `agent-browser` qua MCP giới hạn quyền: mở caption trước, chỉ đọc vài comment đầu nếu cần, tìm link truyện và theo Next tối đa 8 chương. Chỉ các trang browser thực sự đọc mới được dùng làm nguồn; nguồn thiếu được đánh dấu.
+
+Worker tạo một truyện mới theo số chương và giới hạn từ, kèm **một kịch bản reel Part 1 dài 30 giây** và caption. Truyện được lưu nháp. Chưa tích hợp tạo/tải MP4 từ Muse/CapCut hoặc tự deploy production; vẫn dùng nút duyệt/đăng blog hiện có.
+
+Cài **Node >=22.23.4**, Claude Code đã đăng nhập cho user chạy dịch vụ, và browser:
+
+```sh
+npm ci
+npm run browser:install
+# Linux: npx agent-browser install --with-deps (cần quyền cài thư viện hệ thống)
+npm run build
+```
+
+Chạy hai tiến trình **cùng thư mục cms và cùng user**, cùng volume `cms/data`:
+
+```sh
+npm start
+# Terminal/process thứ hai:
+npm run worker
+```
+
+Trên server dùng systemd/PM2 để giữ cả hai tiến trình hoạt động và khởi động lại khi lỗi. Cần giữ `scripts/`, `src/lib/`, `node_modules/` trong bản deploy, không chỉ copy `dist/`. Có mẫu service trong `deploy/`; sửa đường dẫn và user trước khi dùng. Dữ liệu và kết quả nguồn nằm trong `data/`, cần backup, không phục vụ công khai.
+
+Trang job cập nhật tiến độ mỗi 5 giây, cho xem nguồn đã đọc và chạy tiếp khi lỗi. Job chờ sẽ còn nguyên sau restart. Job bị gián đoạn được worker nhận lại sau khi heartbeat cũ hơn 2 phút; nguồn và output đã lưu được tái sử dụng, lưu truyện/reel cuối cùng nằm trong một transaction chống lưu trùng. Lỗi kiểm tra số chương/từ giữ output để sửa thủ công; bấm chạy tiếp sẽ viết lại từ nguồn đã giữ (có thể phát sinh usage Claude).
+
+Browser chạy **phiên công khai riêng cho mỗi job**, không dùng cookie trình duyệt cá nhân. Nếu Facebook bắt đăng nhập/CAPTCHA: job hiển thị `Cần đăng nhập`/`Nguồn bị chặn`, không tự điền tài khoản hay vượt chặn. Có thể dán nội dung vào tab viết thủ công hoặc thử lại khi nguồn truy cập được. Giao diện đăng nhập browser từ xa chưa được tích hợp.
+
+Agent không có Bash/Read/Edit và không được nhập form, đăng bài, upload, download, eval. Link và mọi nội dung web được xem là dữ liệu không tin cậy. Bridge giới hạn bước, HTTPS, host công khai và domain browser; khi deploy vẫn nên chặn network nội bộ/metadata cloud ở cấp container/firewall. `CLAUDE_BROWSER_MODEL` mặc định sonnet; model viết truyện theo lựa chọn trên form.
+
 1. Admin mở **Viết truyện mới**, dán mô tả reel gốc / chapter 1, bấm Viết. Claude Code chạy nền (3–10 phút) rồi CMS tự lưu truyện Nháp + 3 reel cho Part 1. Trong trang truyện có nút **Viết reel** cho Part khác.
 2. Admin đọc, sửa, bấm **Duyệt + đăng lên blog**. CMS tự gợi ý Page (và worker của Page) cho từng reel.
 3. Worker đăng nhập bằng tên + PIN, mở **Việc của tôi**: Bắt đầu làm → Đã có video → dán link reel (Đã đăng) → nhập view sau 24 giờ.

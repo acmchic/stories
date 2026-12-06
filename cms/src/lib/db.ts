@@ -80,10 +80,13 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 for (const sql of [
   "ALTER TABLE stories ADD COLUMN cover TEXT DEFAULT ''",       // uploaded cover image path (data/covers)
   "ALTER TABLE stories ADD COLUMN source_url TEXT DEFAULT ''",  // the original viral reel
+  "ALTER TABLE jobs ADD COLUMN stage TEXT DEFAULT ''",
+  "ALTER TABLE jobs ADD COLUMN source_json TEXT DEFAULT ''",
+  "ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT",
 ]) { try { db.exec(sql); } catch {} }
 
 // A restarted server has no running Claude processes
-db.exec("UPDATE jobs SET status = 'error', error = 'CMS khởi động lại khi đang viết', finished_at = datetime('now') WHERE status = 'running'");
+db.exec("UPDATE jobs SET status = 'error', error = 'CMS khởi động lại khi đang viết', finished_at = datetime('now') WHERE status = 'running' AND kind != 'source-story'");
 
 export const all = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as any[];
 export const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as any;
