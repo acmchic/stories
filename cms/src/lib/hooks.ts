@@ -3,8 +3,11 @@ import { getSetting, setSetting } from './db.ts';
 
 export const HOOK_DEFAULTS = {
   audience: 'American adults on Facebook who love emotional drama stories (family, marriage, betrayal, inheritance, justice).',
-  rules: `Spoken by a character, max 15 words, plain everyday American English, and it must work with the sound off as a subtitle.
-It states a concrete wrong or secret with a name, a relationship or an object ("My husband's mistress just walked into OUR daughter's wedding."), never a vague teaser ("You won't believe what happened").`,
+  rules: `Spoken by a character on screen, max 15 words, plain everyday American English, readable as a subtitle with the sound off.
+A stranger who knows nothing about the story must understand it instantly: WHO did WHAT to WHOM, with a name, a relationship ("my husband", "my mother-in-law") or an object.
+Put the shock in the first 5 words. Prefer the most shocking real line from the story, or join its two strongest lines into one (e.g. introducing the mistress, then firing the wife).
+Use present-tense, emotional, spoken words: a betrayal, a public humiliation, a confession, a threat. Never a vague teaser ("You won't believe what happened"), never office jargon that needs explaining.
+The last shot ends on a line that promises payback or a secret, so viewers need Part 1 to know what happens.`,
   types: `Shocking accusation | "You stole my mother's house while she was dying."
 Confession | "I signed the divorce papers the night before our wedding."
 Caught red-handed | "Why is my husband's phone in your purse?"

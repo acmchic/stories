@@ -23,7 +23,7 @@ caption: <2-4 short sentences for the Facebook caption, end on curiosity, NO lin
 prompt:
 [FORMAT] Vertical 9:16, 30 s, 4 hard-cut shots, total 30 s.
 [STYLE] <photorealistic American cinematic drama look, lens, light, mood>
-[CONTINUITY] <every character: NAME, age, clothes, hair; the setting; "Nobody else on screen.">
+[CONTINUITY] <every character: NAME, age, clothes, hair; the setting; if the scene has a crowd (party, office, church, wedding) "Blurred crowd in the background, faces not visible.", otherwise "Nobody else on screen.">
 [SHOT 1 · 0.0–5.0 s · <framing> · hook] <action, exact dialogue in quotes>
 [SHOT 2 · 5.0–13.0 s · <framing> · conflict] ...
 [SHOT 3 · 13.0–22.0 s · <framing> · twist] ...
