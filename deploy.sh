@@ -37,7 +37,12 @@ die()  { printf '  \033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 is_mac() { [ "$(uname)" = Darwin ]; }
 
 # ---------- launchd ----------
-agent_stop() { launchctl bootout "gui/$(id -u)/$LABEL.$1" 2>/dev/null || true; }
+# bootout returns before launchd has fully removed the job; bootstrapping too soon fails with "5: Input/output error".
+agent_stop() {
+  local t="gui/$(id -u)/$LABEL.$1" i
+  launchctl bootout "$t" 2>/dev/null || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do launchctl print "$t" >/dev/null 2>&1 || return 0; sleep 1; done
+}
 # agent_start <name> <workdir> <program> [args...]  (env: AGENT_ENV="K=V K=V")
 agent_start() {
   local name="$1" dir="$2"; shift 2
@@ -65,7 +70,12 @@ $envs  </dict>
 </dict></plist>
 PLIST
   agent_stop "$name"
-  launchctl bootstrap "gui/$(id -u)" "$plist"
+  local i
+  for i in 1 2 3; do
+    launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null && break
+    [ "$i" = 3 ] && die "launchd không nạp được $name. Xem: launchctl print gui/$(id -u)/$LABEL.$name; log: $LOGS/$name.log"
+    agent_stop "$name"; sleep 2
+  done
   ok "$name chạy nền (log: $LOGS/$name.log)"
 }
 
