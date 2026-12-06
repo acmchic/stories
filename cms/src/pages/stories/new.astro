@@ -116,7 +116,7 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
           <div class="field">
             <label class="label">Mô tả reel gốc hoặc chapter 1 của truyện mẫu</label>
             <textarea name="source" rows="12" class="textarea" placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu… Để trống nếu chỉ có link reel (điền ô Link reel gốc bên dưới): CMS sẽ tự đọc reel.">{w.source}</textarea>
-            <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 3 reel cho Part 1.</div>
+            <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 1 reel cho Part 1.</div>
           </div>
           <div class="grid g-3">
             <div class="field"><label class="label">Số phần</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>

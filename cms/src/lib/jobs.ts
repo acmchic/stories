@@ -39,7 +39,7 @@ export function startStoryJob(v: StoryInput) {
   const id = Number(run("INSERT INTO jobs (kind, input_json) VALUES ('story', ?)", JSON.stringify(v)).lastInsertRowid);
   const stage = (x: string) => run('UPDATE jobs SET stage = ? WHERE id = ?', x, id);
   finish(id, async () => {
-    const r = await writeStory({ ...v, model: v.model || undefined }, stage);
+    const r = await writeStory({ ...v, model: v.model || undefined, reels: 1 }, stage);
     run('UPDATE jobs SET outline_json = ? WHERE id = ?', JSON.stringify(r.outline), id);
     const storyId = await save(id, r.text, v.source_url, r);
     const n = autoImages(storyId);
