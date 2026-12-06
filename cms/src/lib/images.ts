@@ -183,3 +183,14 @@ export async function describeStyle(files: string[]): Promise<string> {
   }
   return '';
 }
+
+/** After a story is saved: with an image key (and AUTO_IMAGES not 0), make every image in one queue:
+ * character sheets first, then blog cover, then first frames + cover of each reel. Returns how many were queued. */
+export function autoImages(storyId: number) {
+  if (!canGenerate() || process.env.AUTO_IMAGES === '0') return 0;
+  try {
+    const ids = [...planImages(storyId, 'characters'), ...planImages(storyId, 'blog')];
+    for (const r of all('SELECT id FROM reels WHERE story_id = ? ORDER BY id', storyId)) ids.push(...planImages(storyId, 'reel', r.id));
+    return ids.length ? generate(ids) : 0;
+  } catch (e: any) { console.warn('auto images skipped:', e.message); return 0; }
+}

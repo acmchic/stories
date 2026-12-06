@@ -2,6 +2,7 @@ import { one, run, db } from './db.ts';
 import { readSource } from './source-reader.ts';
 import { facebookUrl, referenceText, type SourceEvidence } from './source-contract.ts';
 import { writeStory } from './pipeline.ts';
+import { autoImages } from './images.ts';
 import { parseClaude, splitParts } from './story.ts';
 import { addReels, uniqueSlug } from './reels.ts';
 import type { StoryInput } from './jobs.ts';
@@ -64,6 +65,9 @@ export async function processSourceJob(j: any) {
       run("UPDATE jobs SET status = 'done', stage = 'Đã lưu nháp truyện và reel', error = '', finished_at = datetime('now') WHERE id = ?", j.id);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
+    const sid = one('SELECT story_id FROM jobs WHERE id = ?', j.id)?.story_id;
+    const n = sid ? autoImages(sid) : 0;
+    if (n) run('UPDATE jobs SET stage = ? WHERE id = ?', `Đã lưu nháp truyện và reel · đang tạo ${n} ảnh`, j.id);
   } catch (e: any) {
     run("UPDATE jobs SET status = 'error', error = ?, finished_at = datetime('now') WHERE id = ?", String(e.message).slice(0, 1500), j.id);
   }

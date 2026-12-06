@@ -5,6 +5,7 @@ import { SYSTEM, reelsPrompt, CAST_SCHEMA, castPrompt } from './prompts.ts';
 import { writeStory, reviewStory } from './pipeline.ts';
 import { parseClaude, splitParts } from './story.ts';
 import { addReels, uniqueSlug } from './reels.ts';
+import { autoImages } from './images.ts';
 
 export type StoryInput = { source: string; source_url: string; parts: number; words: number; genre: string; notes: string; model: string };
 
@@ -40,8 +41,10 @@ export function startStoryJob(v: StoryInput) {
   finish(id, async () => {
     const r = await writeStory({ ...v, model: v.model || undefined }, stage);
     run('UPDATE jobs SET outline_json = ? WHERE id = ?', JSON.stringify(r.outline), id);
-    stage('Đã lưu nháp truyện, reel và báo cáo biên tập');
-    return { text: r.text, cost: r.cost, storyId: await save(id, r.text, v.source_url, r) };
+    const storyId = await save(id, r.text, v.source_url, r);
+    const n = autoImages(storyId);
+    stage(`Đã lưu nháp truyện, reel và báo cáo biên tập${n ? ` · đang tạo ${n} ảnh` : ''}`);
+    return { text: r.text, cost: r.cost, storyId };
   });
   return id;
 }
