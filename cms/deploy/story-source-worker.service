@@ -1,0 +1,18 @@
+[Unit]
+Description=Story source browser worker
+After=network-online.target
+
+[Service]
+Type=simple
+User=stories
+WorkingDirectory=/srv/stories/cms
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/srv/stories/cms/.env
+ExecStart=/usr/bin/env npm run worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

@@ -9,10 +9,13 @@ export const MODELS = [['opus', 'Opus (hay nhất)'], ['sonnet', 'Sonnet (nhanh,
 // The CLI's own default model may need extra usage credits, so a model is always passed.
 export const defaultModel = () => process.env.CLAUDE_MODEL || 'opus';
 
-export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel()): Promise<ClaudeResult> {
+/** browser: restricted MCP browser + JSON schema (source reader). schema alone: structured JSON reply without any tools. */
+export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel(), browser?: { config: string; schema: object }, schema?: object): Promise<ClaudeResult> {
   const bin = process.env.CLAUDE_BIN || 'claude';
   const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', system];
   args.push('--model', model);
+  if (browser) args.push('--mcp-config', browser.config, '--allowedTools', 'mcp__source_browser__browse', '--json-schema', JSON.stringify(browser.schema), '--max-turns', '60', '--disable-slash-commands', '--settings', '{"disableAllHooks":true}');
+  else if (schema) args.push('--json-schema', JSON.stringify(schema));
   if (process.env.CLAUDE_EFFORT) args.push('--effort', process.env.CLAUDE_EFFORT);
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
@@ -32,7 +35,7 @@ export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_00
       clearTimeout(timer);
       let j: any = null;
       try { j = JSON.parse(out.trim().split('\n').pop() || ''); } catch {}
-      if (j && !j.is_error && typeof j.result === 'string') return resolve({ text: j.result, cost: j.total_cost_usd });
+      if (code === 0 && j && !j.is_error && (j.structured_output || typeof j.result === 'string')) return resolve({ text: j.structured_output ? JSON.stringify(j.structured_output) : j.result, cost: j.total_cost_usd });
       const msg = (j?.result || err || out || `exit ${code}`).toString().trim().slice(0, 800);
       reject(new Error(/login|auth|credential/i.test(msg) ? `Claude Code chưa đăng nhập: mở Terminal, chạy "claude" và đăng nhập. (${msg})` : msg));
     });

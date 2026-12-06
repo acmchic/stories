@@ -1,10 +1,12 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
+import ImageTile from '../../components/ImageTile.astro';
 import { all, one, run } from '../../lib/db.ts';
 import { splitParts } from '../../lib/story.ts';
 import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
-import { startReelsJob } from '../../lib/jobs.ts';
+import { startReelsJob, startCastJob, startReviewJob } from '../../lib/jobs.ts';
+import { planImages, generate, uploadImage, imagesOf, mediaUrl, imageProvider, castOf } from '../../lib/images.ts';
 import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
 
 const id = Number(Astro.params.id);
@@ -13,7 +15,13 @@ let s = load();
 if (!s) return Astro.redirect('/stories');
 
 const okParam = Astro.url.searchParams.get('ok');
-let error = '', ok = okParam === 'new' ? 'Đã lưu truyện nháp. Đọc lướt, sửa nếu cần, rồi bấm “Duyệt + đăng lên blog”.' : okParam === 'reels' ? 'Đã thêm reel.' : '';
+const OK: Record<string, string> = {
+  new: 'Đã lưu truyện nháp. Xem báo cáo biên tập bên dưới, sửa nếu cần, rồi bấm “Duyệt + đăng lên blog”.',
+  reels: 'Đã thêm reel.',
+  cast: 'Đã lập hồ sơ nhân vật. Giờ có thể tạo ảnh nhân vật rồi tới khung hình cho từng reel.',
+  review: 'Biên tập xong: các sửa nhỏ đã được áp dụng vào nội dung. Truyện đã đăng thì bấm “Cập nhật blog”.',
+};
+let error = '', ok = OK[okParam ?? ''] ?? '';
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
@@ -50,6 +58,32 @@ if (Astro.request.method === 'POST') {
         repost(Number(g('reel')));
         ok = 'Đã tạo bản đăng lại (video có sẵn). Chọn Page mới cho nó bên dưới.';
         break;
+      case 'cast':
+        return Astro.redirect(`/jobs/${startCastJob(id)}`);
+      case 'review':
+        return Astro.redirect(`/jobs/${startReviewJob(id)}`);
+      case 'images': {
+        const what = g('what') as 'characters' | 'reel' | 'blog';
+        const ids = planImages(id, what, Number(g('reel')) || undefined);
+        if (g('generate')) ok = `Đang tạo ${generate(ids)} ảnh bằng ${imageProvider().model}. Trang tự làm mới.`;
+        else ok = `Đã tạo ${ids.length} prompt ảnh. Copy sang Gemini/ChatGPT rồi tải ảnh lên, hoặc bấm Tạo.`;
+        break;
+      }
+      case 'gen-image':
+        generate([Number(g('image'))]);
+        ok = 'Đang tạo ảnh. Trang tự làm mới.';
+        break;
+      case 'upload-image':
+        await uploadImage(Number(g('image')), f.get('file') as File);
+        ok = 'Đã lưu ảnh.';
+        break;
+      case 'use-cover': {
+        const img = one('SELECT file FROM images WHERE id = ? AND story_id = ?', Number(g('image')), id);
+        if (!img?.file) throw new Error('Ảnh chưa có');
+        run('UPDATE stories SET cover = ? WHERE id = ?', img.file, id);
+        ok = s.exported_at ? 'Đã đặt làm ảnh bìa blog. Bấm “Cập nhật blog” để thay ảnh trên blog.' : 'Đã đặt làm ảnh bìa blog.';
+        break;
+      }
       case 'delete-reel':
         run('DELETE FROM reels WHERE id = ? AND story_id = ?', Number(g('reel')), id);
         ok = 'Đã xóa reel.';
@@ -69,6 +103,15 @@ const taken = (part: number, self: number) => new Set(all('SELECT page_id FROM r
 const [stLabel, stColor] = storyStatus(s, reels);
 const comment = commentText(s.slug);
 const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
+const review = s.review_json ? JSON.parse(s.review_json) : null;
+const cast = castOf(s);
+const images = imagesOf(id);
+const prov = imageProvider();
+const storyImgs = images.filter((i) => !i.reel_id);
+const reelImgs = (rid: number) => images.filter((i) => i.reel_id === rid);
+const busy = images.some((i) => i.status === 'running');
+const KIND: Record<string, string> = { character: 'Nhân vật', shot: 'Shot', cover_reel: 'Bìa reel', cover_blog: 'Bìa blog' };
+const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'adsense', 'originality', 'style'];
 ---
 <Layout title={s.title} pretitle={`Truyện · ${s.genre}`}>
   <form slot="actions" method="post">
@@ -76,6 +119,7 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
     <button class="btn btn-primary" disabled={!parts.length} data-wait="Đang đăng…"><Icon name="upload" /> {s.exported_at ? 'Cập nhật blog' : 'Duyệt + đăng lên blog'}</button>
   </form>
 
+  {busy && <meta slot="head" http-equiv="refresh" content="6" />}
   {error && <div class="alert alert-err">{error}</div>}
   {ok && <div class="alert alert-ok">{ok}</div>}
 
@@ -88,6 +132,50 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
   </div>
 
   <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <h3><Icon name="check" /> Báo cáo biên tập {review && review.score > 0 && <span class={`badge b-${review.score >= 8 ? 'green' : review.score >= 6 ? 'yellow' : 'red'}`}>{review.score}/10</span>}</h3>
+        <form method="post"><input type="hidden" name="action" value="review" /><button class="btn btn-sm" disabled={!parts.length} data-wait="Đang gửi…"><Icon name="sparkles" /> {review ? 'Biên tập lại' : 'Biên tập'}</button></form>
+      </div>
+      {review ? (
+        <div class="card-body stack">
+          <p style="margin:0">{review.verdict}{review.adsense_ok === false && <span class="badge b-red" style="margin-left:6px">Rủi ro AdSense</span>}</p>
+          {[...(review.checks ?? []).map((c: string) => ['auto', c]), ...(review.issues ?? []).map((i: any) => [`${i.kind} · P${i.part}`, i.problem])].length > 0 ? (
+            <ul class="issues">
+              {(review.checks ?? []).map((c: string) => <li><span class="badge b-orange">tự động</span> {c}</li>)}
+              {(review.issues ?? []).map((i: any) => <li><span class={`badge ${['logic', 'timeline', 'adsense', 'originality'].includes(i.kind) ? 'b-red' : 'b-yellow'}`}>{i.kind} · P{i.part}</span> {i.problem}</li>)}
+            </ul>
+          ) : <p class="muted" style="margin:0">Không còn lỗi cần sửa tay.</p>}
+          {(review.applied?.length > 0 || review.skipped?.length > 0) && (
+            <details class="small"><summary>Đã tự sửa {review.applied?.length ?? 0} chỗ{review.skipped?.length ? `, bỏ qua ${review.skipped.length} chỗ không khớp` : ''}</summary>
+              <ul class="small muted">{(review.edits ?? []).map((e: any) => <li><s>{e.find}</s> → {e.replace}</li>)}</ul>
+            </details>
+          )}
+        </div>
+      ) : <div class="card-body muted">Chưa có báo cáo. Truyện viết mới sẽ tự có; truyện cũ bấm “Biên tập” để Claude kiểm logic, mốc thời gian, tiêu đề, AdSense và tự sửa lỗi nhỏ.</div>}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h3 style="white-space:nowrap"><Icon name="photo" /> Nhân vật &amp; ảnh</h3>
+        <span class="small faint" style="text-align:right">{prov.key ? `Model ảnh: ${prov.name} · ${prov.model}` : 'Chưa có key model ảnh: copy prompt sang Gemini/ChatGPT rồi tải ảnh lên'}</span>
+      </div>
+      <div class="card-body stack">
+        {cast.length ? (
+          <div class="cast">{cast.map((c: any) => <div class="small"><b>{c.name}</b> · {c.age} · <span class="muted">{c.role}</span><div class="faint">{c.look}</div></div>)}</div>
+        ) : <p class="muted" style="margin:0">Chưa có hồ sơ nhân vật (truyện viết trước khi có bước dàn ý).</p>}
+        <div class="row" style="gap:6px">
+          <form method="post"><input type="hidden" name="action" value="cast" /><button class="btn btn-sm" disabled={!parts.length} data-wait="Đang gửi…">{cast.length ? 'Lập lại hồ sơ nhân vật' : 'Lập hồ sơ nhân vật'}</button></form>
+          {cast.length > 0 && <>
+            <form method="post"><input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="characters" />{prov.key && <input type="hidden" name="generate" value="1" />}<button class="btn btn-sm btn-primary" disabled={busy}>{prov.key ? 'Tạo ảnh nhân vật' : 'Prompt ảnh nhân vật'}</button></form>
+            <form method="post"><input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="blog" />{prov.key && <input type="hidden" name="generate" value="1" />}<button class="btn btn-sm" disabled={busy}>{prov.key ? 'Tạo bìa blog' : 'Prompt bìa blog'}</button></form>
+          </>}
+        </div>
+        {storyImgs.length > 0 && <div class="gallery">{storyImgs.map((im) => <ImageTile im={im} />)}</div>}
+        <div class="hint">Thứ tự nên làm: ảnh nhân vật trước (giữ mặt cố định), rồi “Khung hình + bìa” trong từng reel. Khung hình dùng ảnh nhân vật làm tham chiếu; đưa các ảnh này vào Muse/CapCut/Seedance làm ảnh đầu cho từng shot.</div>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-head">
         <h3><Icon name="video" /> Reels <span class="badge">{reels.length}</span></h3>
@@ -135,6 +223,14 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
                     <div class="pre mono muted mt-2">{r.prompt}</div>
                   </div>
                 </details>
+                {cast.length > 0 && (
+                  <form method="post" class="mt-2">
+                    <input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="reel" /><input type="hidden" name="reel" value={r.id} />
+                    {prov.key && <input type="hidden" name="generate" value="1" />}
+                    <button class="btn btn-sm" disabled={busy}><Icon name="photo" /> {prov.key ? 'Tạo khung hình + bìa' : 'Prompt khung hình + bìa'}</button>
+                  </form>
+                )}
+                {reelImgs(r.id).length > 0 && <div class="gallery mt-2">{reelImgs(r.id).map((im) => <ImageTile im={im} />)}</div>}
               </div>
               <form method="post" class="assign">
                 <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
@@ -186,6 +282,9 @@ const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('e
   </div>
 </Layout>
 <style>
+  .issues { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+  .cast { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .gallery { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(130px, 150px)); }
   .reel-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
   .assign { display: grid; gap: 6px; width: 280px; flex: none; }
 </style>

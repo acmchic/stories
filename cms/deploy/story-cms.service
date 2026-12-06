@@ -1,0 +1,16 @@
+[Unit]
+Description=Story CMS
+After=network-online.target
+
+[Service]
+Type=simple
+User=stories
+WorkingDirectory=/srv/stories/cms
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/srv/stories/cms/.env
+ExecStart=/usr/bin/env npm start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
