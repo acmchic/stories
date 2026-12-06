@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import ImageTile from '../../components/ImageTile.astro';
+import { shotLines } from '../../lib/image-prompts.ts';
 import { all, one, run } from '../../lib/db.ts';
 import { splitParts } from '../../lib/story.ts';
 import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
@@ -226,6 +227,8 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
                 <div class="row mt-2" style="gap:6px">
                   <button type="button" class="btn btn-sm btn-primary" data-copy={`#pr${r.id}`}><Icon name="copy" /> Copy prompt video</button>
                   <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy caption</button>
+                  <button type="button" class="btn btn-sm" data-copy={`#sl${r.id}`} title="Mỗi shot 1 dòng, dán vào ô prompt của iMuse"><Icon name="copy" /> Copy cho iMuse</button>
+                  <textarea id={`sl${r.id}`} hidden>{shotLines(r.prompt)}</textarea>
                 </div>
                 {cast.length > 0 && (
                   <form method="post" class="mt-2">

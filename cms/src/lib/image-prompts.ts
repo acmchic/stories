@@ -53,3 +53,10 @@ export function blogCoverSpec(o: { title: string; reel_scene?: string; premise?:
     `Wide 16:9 cinematic still for a family drama story titled "${o.title}". Scene: ${scene} ` +
     `${cs.length ? `People: ${who(cs)}; match the attached reference images exactly. ` : ''}Photorealistic, warm dramatic light, shallow depth of field, emotional faces, the main subject centered so it still works when cropped square. ${NO_TEXT}` };
 }
+
+/** One self-contained line per shot, for tools that take "one prompt per line" (iMuse, batch video queues). */
+export function shotLines(prompt: string) {
+  const { style, continuity, shots } = parseReelPrompt(prompt);
+  const one = (s: string) => s.replace(/\s+/g, ' ').trim();
+  return shots.map((s) => one(`Vertical 9:16 photorealistic drama clip. ${style ? `${style}. ` : ''}${s.text}${continuity && !/\b(hair|wearing|years? old|\d{2}\))/i.test(s.text) ? ` Characters: ${continuity.replace(/\.?$/, ".")}` : ''} No on-screen text, no logos.`)).join('\n');
+}
