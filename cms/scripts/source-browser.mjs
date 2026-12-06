@@ -110,7 +110,11 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     } else if (action === 'scroll') await command(['scroll', 'down', '650']);
     else if (action !== 'read') throw new Error('Thao tác không hợp lệ');
     return { content: [{ type: 'text', text: JSON.stringify(await observe()) }] };
-  } catch (e) { return { isError: true, content: [{ type: 'text', text: String(e.message).slice(0, 800) }] }; }
+  } catch (e) {
+    // Keep a trace of refused/failed steps so a stuck job can be diagnosed later.
+    await fs.appendFile(path.join(dir, 'bridge-errors.log'), `${new Date().toISOString()} ${JSON.stringify(request.params.arguments || {})} ${String(e.message).slice(0, 500)}\n`).catch(() => {});
+    return { isError: true, content: [{ type: 'text', text: String(e.message).slice(0, 800) }] };
+  }
 });
 let stopping = false;
 async function cleanup() {
