@@ -20,7 +20,7 @@ const pages = new Map();
 let snapshot = '', calls = 0;
 await fs.mkdir(dir, { recursive: true, mode: 0o700 });
 const policy = path.join(dir, 'browser-policy.json');
-await fs.writeFile(policy, JSON.stringify({ default: 'deny', allow: ['navigate', 'snapshot', 'get', 'url', 'title', 'text', 'attr', 'gettext', 'getattr', 'click', 'scroll', 'wait', 'tab', 'close', 'screenshot'] }), { mode: 0o600 });
+await fs.writeFile(policy, JSON.stringify({ default: 'deny', allow: ['navigate', 'snapshot', 'get', 'url', 'title', 'text', 'attr', 'gettext', 'getattr', 'getattribute', 'click', 'scroll', 'wait', 'tab', 'close', 'screenshot'] }), { mode: 0o600 });
 
 async function safeUrl(value) {
   let url = publicUrl(value);

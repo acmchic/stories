@@ -70,15 +70,15 @@ export async function readSource(jobId: number, reel: string) {
   const observed: ObservedPage[] = JSON.parse(await fs.readFile(path.join(dir, 'observed.json'), 'utf8').catch(() => '[]'));
   let raw = JSON.parse(r.text);
   const log = (x: string) => fs.appendFile(path.join(dir, 'fallback.log'), `${new Date().toISOString()} ${x}\n`).catch(() => {});
-  if (raw.status !== 'needs_login' && !(raw.chapter_urls ?? []).some((u: string) => !/facebook\.com|fb\.watch/.test(u))) {
+  if (!(raw.chapter_urls ?? []).some((u: string) => !/facebook\.com|fb\.watch/.test(u))) {
     // The browser read no story page: fetch the caption's story link directly.
     const extra = await fetchStory(storyLinks(observed), log);
     if (extra.length) {
       observed.push(...extra.filter((p) => !observed.some((o) => o.url === p.url)));
       raw = { ...raw, status: 'ok', chapter_urls: extra.map((p) => p.url), incomplete: true };
-    }
+    } else await log(`Không tải được trang truyện (link tìm thấy: ${storyLinks(observed).join(', ') || 'không có'})`);
   }
-  if (raw.status !== 'ok' && raw.status !== 'needs_login' && observed[0]?.text?.length > 300) {
+  if (raw.status !== 'ok' && observed[0]?.text?.length > 300) {
     // Still nothing: a reel caption/teaser is enough to write an original story from.
     await log('Không đọc được trang truyện, viết từ caption/teaser của reel');
     raw = { ...raw, status: 'ok', chapter_urls: [observed[0].url], incomplete: true };
