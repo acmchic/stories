@@ -76,7 +76,11 @@ const active = (h: string) =>
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]');
       if (!b) return;
       const el = document.querySelector<HTMLElement & { value?: string }>(b.dataset.copy!)!;
-      navigator.clipboard.writeText(el.value ?? el.innerText);
+      // innerText is empty for text inside a closed <details>; fall back to textContent.
+      const text = el.value ?? (el.innerText.trim() ? el.innerText : el.textContent ?? '');
+      (navigator.clipboard?.writeText(text) ?? Promise.reject()).catch(() => {
+        const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+      });
       const html = b.innerHTML;
       b.classList.add('copied');
       b.textContent = 'Đã copy ✓';
