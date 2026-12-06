@@ -47,11 +47,16 @@ if [ "$WHAT" = all ] || [ "$WHAT" = cms ]; then
   fi
   # Ép chế độ dev cho phiên này (cms/.env không ghi đè biến đã export): truyện duyệt xong hiện ngay trên blog dev.
   export BLOG_ENV=dev BLOG_URL_DEV="http://localhost:$BLOG_PORT"
-  if port_busy "$CMS_PORT"; then echo "! Cổng $CMS_PORT đang bận. Đổi cổng: CMS_PORT=4401 ./dev.sh"; exit 1; fi
-  run cms "$ROOT/cms" npx astro dev --host --port "$CMS_PORT"
-  if grep -q '"worker"' "$ROOT/cms/package.json"; then run worker "$ROOT/cms" npm run --silent worker; fi
+  if port_busy "$CMS_PORT"; then
+    echo "! Cổng $CMS_PORT đã có CMS khác chạy sẵn (vd: npm start cũ), dùng luôn bản đó. Muốn chạy bản dev: tắt nó, hoặc CMS_PORT=4401 ./dev.sh"
+    echo "  Xem tiến trình đang giữ cổng: lsof -nP -iTCP:$CMS_PORT -sTCP:LISTEN"
+  else
+    run cms "$ROOT/cms" npx astro dev --host --port "$CMS_PORT"
+    if grep -q '"worker"' "$ROOT/cms/package.json"; then run worker "$ROOT/cms" npm run --silent worker; fi
+  fi
 fi
 
+if [ -z "$(jobs -p)" ]; then echo "Không có gì mới để chạy (các cổng đều đang bận)."; trap - INT TERM EXIT; exit 0; fi
 sleep 4
 echo
 echo "  CMS : http://localhost:$CMS_PORT"
