@@ -127,3 +127,18 @@ Maya Ross: "Then whose name is this?"`;
   const bad = reelChecks({ hook: 'Nobody says this', caption: 'x', prompt: 'Shot 1: Maya is dead.\n[0-3s] Wide shot. Nothing.' }, part, 6);
   for (const k of ['Hook "Nobody', 'Caption', 'cần đúng 6', 'Characters:', 'Location:', 'dễ bị bộ lọc', 'dưới 2 câu thoại', 'chưa có câu thoại hook']) assert.ok(bad.some((x) => x.includes(k)), k);
 });
+
+test('reelChecks: two faces in one close-up', async () => {
+  const { reelChecks } = await import('./story.ts');
+  const p = `Characters:
+- Dale Ashford: 64.
+- Grant Ashford: 36.
+
+Location:
+Lawn.
+
+[13-15s] Tight close-up. Dale's eyes lock on Grant; Grant's smile vanishes.
+Dale Ashford: "Where did that money come from?"`;
+  assert.ok(reelChecks({ hook: '', caption: '', prompt: p }, '', 1).some((x) => x.includes('Dale và Grant')));
+  assert.ok(!reelChecks({ hook: '', caption: '', prompt: p.replace('Tight close-up', 'Medium two-shot') }, '', 1).some((x) => x.includes('Dale và Grant')));
+});

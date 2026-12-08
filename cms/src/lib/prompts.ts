@@ -48,7 +48,7 @@ const BEATS = [
   ['6-8s', 'the turn: a short line or a reaction close-up showing something is badly wrong'],
   ['8-11s', 'the visual climax: one big physical moment, e.g. a glass slipping from a hand and breaking on the floor in slow motion, a folder slammed down, papers flung, a crowd parting as someone strides through'],
   ['11-13s', 'silent insert or macro close-up on the proof object that hints at the secret (a pendant, a name on a document, lettering on a gift, a ring, a phone screen)'],
-  ['13-15s', 'tight close-up and the final line: a short question or threat under 10 words that opens a mystery, never an explanation'],
+  ['13-15s', 'tight close-up on the ONE person who speaks the final line (the listener at most a blurred shoulder in the foreground): a short question or threat under 10 words that opens a mystery, never an explanation'],
 ] as const;
 export const shotCount = (sec: ReelSeconds) => (sec === 30 ? 12 : 6);
 
@@ -66,7 +66,8 @@ const videoRules = (sec: ReelSeconds) => `How to write the video prompt (this ex
 - The first 3 seconds decide if people keep watching: the hook line in [0-3s] must make the stakes clear to a stranger at once (who threatens, accuses, reveals or vows what), spoken while something physical is happening.
 - Show, don't explain: choose the most visual, physical moment of the part. Never put backstory, business, money or legal details the viewer does not know yet into a line. The powerful person or the secret is seen on screen (a face, an object), never only a voice on the phone.
 - Dialogue: on its own line under the beat as Full Name: "line". 3-5 lines in the run, each under 12 words, plain spoken English.
-- Camera: start each beat with the shot type and mix them (Medium shot, Close-up, Tracking shot, Low-angle slow-motion shot, Insert shot, Macro close-up, Tight two-shot, Dynamic steadicam shot). At least one slow-motion moment and one moving camera.
+- Camera: start each beat with the shot type and mix them (Medium shot, Close-up, Tracking shot, Low-angle slow-motion shot, Insert shot, Macro close-up, Over-the-shoulder shot, Medium two-shot, Dynamic steadicam shot). At least one slow-motion moment and one moving camera.
+- Framing, one face per close-up: a Close-up, Tight close-up or Macro shows ONE person's face (or one object). When two people react in the same beat, use a Medium two-shot or Over-the-shoulder shot and state the distance and sides (e.g. "Dale at the bar on the left, Grant ten feet away on the right"). People never touch faces or stand nose to nose unless the story is a hug or a kiss. Keep each person on the same side of the frame in every beat.
 - Acting: body details and micro-expressions (${EMOTIONS}), never words like "angry" or "sad".
 - Characters: 2-4 people on screen, full names, one line each: age, hair, eyes, signature clothing, one accessory or prop. Use the same full name in every beat.
 - Location: one rich line: place, occasion, light, a few set pieces, guests if any.
