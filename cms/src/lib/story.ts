@@ -239,6 +239,9 @@ export function reelChecks(r: { hook: string; caption: string; prompt: string },
     const inShot = names.filter((n) => clauses.some((c) => new RegExp(`\\b${n}\\b`).test(c)));
     if (inShot.length > 1) out.push(`Nhịp [${b[1]}-${b[2]}s] là cận cảnh nhưng có ${inShot.join(' và ')}: dễ bị dính 2 mặt vào nhau, dùng Medium two-shot / Over-the-shoulder hoặc chỉ 1 người.`);
   });
+  if (/video call|facetime|face fills the (screen|call)|on the (phone|laptop) screen, \w+'s face/i.test(p)) out.push('Prompt có video call / khuôn mặt trên màn hình: model hay render lỗi, cho nhân vật có mặt trực tiếp.');
+  const action = beats.map((b) => b[3] + b[4].replace(/^[A-Z][\w .'-]{0,40}:\s*"[^"]*"/gm, '')).join('\n');
+  for (const m of action.matchAll(/"([^"]+)"/g)) if (wordsOf(m[1]).length > 2) out.push(`Chữ trên hình "${m[1]}" dài hơn 2 từ: model render chữ méo.`);
   if (beats[0] && !/:\s*"/.test(beats[0][4])) out.push('Nhịp [0-3s] chưa có câu thoại hook.');
   const last = beats.at(-1);
   if (last && /:\s*"([^"]+)"/.test(last[4]) && wordsOf(last[4].match(/:\s*"([^"]+)"/)![1]).length > 10) out.push('Câu cuối reel dài hơn 10 từ: nên là câu hỏi/đe doạ ngắn.');

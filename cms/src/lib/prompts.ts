@@ -46,8 +46,8 @@ const BEATS = [
   ['0-3s', 'physical action already happening (never an establishing shot or someone calmly walking in) and the hook line'],
   ['3-6s', 'a reaction that escalates: another person answers, moves or blocks'],
   ['6-8s', 'the turn: a short line or a reaction close-up showing something is badly wrong'],
-  ['8-11s', 'the visual climax: one big physical moment, e.g. a glass slipping from a hand and breaking on the floor in slow motion, a folder slammed down, papers flung, a crowd parting as someone strides through'],
-  ['11-13s', 'silent insert or macro close-up on the proof object that hints at the secret (a pendant, a name on a document, lettering on a gift, a ring, a phone screen)'],
+  ['8-11s', 'the visual climax: one big physical moment built from THIS story\'s own place and objects (something dropped, slammed, thrown down, torn from a wall, a door flung open, a crowd parting, someone stepping between two people), usually in slow motion; do not default to a dropped glass'],
+  ['11-13s', 'silent insert or macro close-up on the proof object that hints at the secret (a pendant, a ring, a key, a photo, a stamped document, a gift), one object held by one hand'],
   ['13-15s', 'tight close-up on the ONE person who speaks the final line (the listener at most a blurred shoulder in the foreground): a short question or threat under 10 words that opens a mystery, never an explanation'],
 ] as const;
 export const shotCount = (sec: ReelSeconds) => (sec === 30 ? 12 : 6);
@@ -57,7 +57,7 @@ const beatLines = () => BEATS.map(([t]) => `[${t}] <Shot type>. <action, micro-e
 /** Hard cap for the whole video prompt: CapCut / Dreamina refuse or cut long prompts (3,100 failed; the team's 1,300-2,200 work). */
 export const PROMPT_MAX = 2100;
 
-const EMOTIONS = `jaw clenched, fingers freezing, eyes locking, breath catching, a smile vanishing, shoulders stiffening, chin lifting, tears welling but not falling`;
+const EMOTIONS = `jaw clenched, fingers freezing, eyes narrowing, breath catching, a smile vanishing, shoulders stiffening, chin lifting, tears welling but not falling`;
 
 /** How to write the video prompt (shared by full reels and "Tạo lại prompt"). */
 const videoRules = (sec: ReelSeconds) => `How to write the video prompt (this exact format renders on CapCut / Seedance 2.0 for our pages; follow it):
@@ -68,10 +68,16 @@ const videoRules = (sec: ReelSeconds) => `How to write the video prompt (this ex
 - Dialogue: on its own line under the beat as Full Name: "line". 3-5 lines in the run, each under 12 words, plain spoken English.
 - Camera: start each beat with the shot type and mix them (Medium shot, Close-up, Tracking shot, Low-angle slow-motion shot, Insert shot, Macro close-up, Over-the-shoulder shot, Medium two-shot, Dynamic steadicam shot). At least one slow-motion moment and one moving camera.
 - Framing, one face per close-up: a Close-up, Tight close-up or Macro shows ONE person's face (or one object). When two people react in the same beat, use a Medium two-shot or Over-the-shoulder shot and state the distance and sides (e.g. "Dale at the bar on the left, Grant ten feet away on the right"). People never touch faces or stand nose to nose unless the story is a hug or a kiss. Keep each person on the same side of the frame in every beat.
+- AI-safe staging (these break the video model in every story, so always follow them):
+  - At most 3 people clearly visible in any beat; everyone else is a blurred background crowd.
+  - Only the person speaking talks in that beat, and they are visible in it (no off-screen voices except a phone held to someone's ear).
+  - No video calls or faces on screens; a phone shows at most a caller name. Readable text anywhere (signs, documents, engravings, lettering) is at most 2 large words, or none.
+  - Physical contact is simple and one-handed: a hand on an arm, a hand snatching an object, a hug. No wrestling, tangled limbs, or faces touching.
+  - One action per beat; an object keeps its state once changed (a broken glass stays broken, a removed ring stays off).
 - Acting: body details and micro-expressions (${EMOTIONS}), never words like "angry" or "sad".
 - Characters: 2-4 people on screen, full names, one line each: age, hair, eyes, signature clothing, one accessory or prop. Use the same full name in every beat.
 - Location: one rich line: place, occasion, light, a few set pieces, guests if any.
-- LENGTH: ${Math.round(PROMPT_MAX * 0.62)}-${PROMPT_MAX} characters for the whole prompt${sec === 30 ? ' (per run)' : ''}, never more than ${PROMPT_MAX}.
+- LENGTH: aim for 1,500-1,850 characters for the whole prompt${sec === 30 ? ' (per run)' : ''}; never more than ${PROMPT_MAX}. Keep each Characters line under 20 words and the Location line under 30 words.
 - CONTENT FILTER: CapCut blocks videos that show harm. Never show or name wounds, scratches, blood, bruises or injuries; never show a hit landing (show the second before or the face after); no child in distress or being grabbed (a child may watch, be held or stop crying); no weapons. Avoid the words blood, wound, scratch, bleed, slap, punch, kill, dead, rip and tear anywhere, dialogue included (say "late wife", "snatched").
 - No other text: no notes, no headings except Characters and Location${sec === 30 ? ' and the Run 2 line' : ''}.`;
 
@@ -132,7 +138,7 @@ export function videoPromptOnly(v: { title: string; part: number; text: string; 
 """
 ${v.text}
 """
-Write ONLY the Seedance video prompt for a ${v.seconds}-second reel built on the most visual, physical moment of Part ${v.part}: the same people, place and conflict, the strongest threat or reveal of Part ${v.part} at the end, left unanswered. Nothing after Part ${v.part}. You may stage the moment more physically than the text (a glass dropped, a crowd parting, a hand snatching an object) as long as it fits the part.
+Write ONLY the Seedance video prompt for a ${v.seconds}-second reel built on the most visual, physical moment of Part ${v.part}: the same people, place and conflict, the strongest threat or reveal of Part ${v.part} at the end, left unanswered. Nothing after Part ${v.part}. You may stage the moment more physically than the text (an object slammed down or flung, a crowd parting, a hand snatching an object) as long as it fits the part and its own setting (not a stock move like a dropped glass unless the part has one).
 The [0-3s] line is the reel hook, word for word unless it breaks the content filter rule (then the closest filter-safe wording): "${v.hook}".
 ${v.cast ? `Characters (use these looks): ${v.cast}\n` : ''}
 ${videoRules(v.seconds)}
