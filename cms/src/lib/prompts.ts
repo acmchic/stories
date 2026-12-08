@@ -40,32 +40,42 @@ const BEATS: Record<ReelSeconds, string[]> = {
   15: ['hook', 'conflict', 'twist', 'cliffhanger'],
   30: ['hook', 'conflict', 'escalation', 'twist', 'reveal', 'cliffhanger'],
 };
-/** "[SHOT n · a–b s · <framing> · beat]" lines with even timings for the chosen length. */
+// Reel video prompt, following the official Seedance 2.0 prompt guide (BytePlus ModelArk, Dec 2026):
+// shot labels without timestamps, subjects defined once and named the same way, {dialogue} (music) <sound>,
+// one camera move per shot, emotions shown as body details, constraint sentences at the end.
+// No square brackets in the prompt: Seedance reads [ ] as on-screen subtitles.
+
+/** "Shot n (<framing>, beat):" lines; Seedance paces shots itself (fixed timestamps make it unstable). */
 const shotLines = (sec: ReelSeconds) => {
-  const beats = BEATS[sec], d = sec / beats.length;
-  return beats.map((b, i) => `[SHOT ${i + 1} · ${(i * d).toFixed(1)}–${((i + 1) * d).toFixed(1)} s · <framing> · ${b}] ${i ? '...' : '<lock phrase of each person on screen>, <action>, <exact dialogue in quotes>'}${i === beats.length - 1 ? ` Cut at ${sec.toFixed(1)} s, unresolved.` : ''}`).join('\n');
+  const beats = BEATS[sec], half = beats.length / 2;
+  return beats.map((b, i) => `${sec === 30 && i === half ? `Run 2: Generate the content after Video 1, same characters, place and light.\n` : ''}Shot ${i + 1} (<framing>, ${b}): ${i ? '...' : '<one camera move>. LABEL <action with range, speed and force, emotion shown in face and hands>, says {line}. <sound effect>'}${i === beats.length - 1 ? ' The camera holds on <face or object>, the question unanswered.' : ''}`).join('\n');
 };
 export const shotCount = (sec: ReelSeconds) => BEATS[sec].length;
 
+const EMOTIONS = `Anger: fists clenched, jaw tight, chest heaving, words squeezed through gritted teeth. Shock: a glass frozen mid-air, face draining pale, lips parted. Hurt: head lowered, shoulders trembling slightly, eyes reddening, tears welling but not falling. Fear: eyes darting, quick shallow breaths, fingers gripping a sleeve. Contempt: a slow smirk, chin raised, eyes looking down.`;
+
 const REEL_RULES = (n: number, count = 3, sec: ReelSeconds = 15, plan?: { hook_line?: string; reel_last_line?: string; reel_scene?: string }) => {
-  const shots = shotCount(sec), per = (sec / shots).toFixed(1);
+  const shots = shotCount(sec);
   const how = sec === 15
-    ? `ONE ${sec}-second vertical video generated in a single run (Seedance 2.0, 480p) with ${shots} hard cuts inside`
-    : `a ${sec}-second vertical video of ${shots} shots of about ${per} s, made as two 15-second Seedance runs (shots 1-${shots / 2}, then shots ${shots / 2 + 1}-${shots}; Seedance makes at most 15 s per run) joined in CapCut; run 2 continues from run 1's last frame, so shot ${shots / 2 + 1} keeps the same place, positions and lock phrases`;
+    ? `ONE 15-second vertical video generated in a single Seedance 2.0 run with ${shots} shots`
+    : `a 30-second vertical video of ${shots} shots made as two 15-second Seedance runs (Seedance makes at most 15 s per run): run 1 is shots 1-${shots / 2}; run 2 takes run 1's video as Video 1 and continues it with shots ${shots / 2 + 1}-${shots} in the same place (Seedance "extend video"), then both are joined in CapCut`;
   return `Then write exactly ${count} reel(s) for Part ${n}, labelled ${count === 1 ? 'A' : 'A, B and C'}. When there are variants each must have a different hook, opening shot, camera angle, music mood and caption.
 Before writing each reel, decide in one line (do not output it): who wants what, who stands in their way, and what turns in the last shot. Every shot serves that one conflict.
-Each reel is ${how}, structured in 3 beats: 0-2 s a shocking line or face mid-conflict (never a wide establishing shot, logo or title), a twist in the middle, and an ending with a partial payoff followed by a compelling unresolved question; the final beat stays unresolved. The generated video has no subtitles (they are added later in CapCut).
-Make it physical and tense: you may add strong physical action that fits Part ${n}'s situation even if the text only implies it (grabbing a wrist, slamming a door, shoving papers off a desk, breaking glass, a door shuddering under heavy knocks), never gunfire or graphic injury. Use action-drama music.
+Each reel is ${how}, structured in 3 beats: a shocking line or face mid-conflict first (never a wide establishing shot, logo or title), a twist in the middle, and an ending with a partial payoff followed by a compelling unresolved question; the final beat stays unresolved.
 The reel shows the opening scene of Part ${n} with the same people, place and dialogue as the story text, so a viewer who taps the link recognises it in the first lines. Never show or hint at anything that happens after Part ${n}.
 ${plan?.hook_line ? `Reel A's hook is the planned hook line, word for word: "${plan.hook_line}". Its last shot ends on the planned last line: "${plan.reel_last_line ?? ''}". Both are spoken in Part ${n} exactly like this.\n` : ''}${hookInstructions(count)}
 Caption (this is the Facebook post text above the reel, the way viral drama pages post): line 1 is a one-sentence SHOCKING hook that makes people tap "See more" and hides the outcome. Then a blank line and a 400-700 word retelling of Part ${n} in first person, in fresh wording (same characters and events, short 1-2 sentence paragraphs, plain spoken American English, easy to read on a phone). Stop at the most tense moment just before Part ${n}'s cliffhanger is answered, then one last line that sends readers to Part ${n + 1} (e.g. "Read what happens next in Part ${n + 1}."), because the link posted with the reel goes to Part ${n + 1}. No links, no "link in comments", no hashtags.
 Hook, cover_text, caption and the last shot sell the story's core promise (what the title promises), never a side detail. The hook is a line a character actually says in Part ${n}, word for word. The last shot uses the strongest reveal or threat of Part ${n}, without going past it.
-Prompt: keep it simple: exactly ${shots} shots, few objects, the same place in every shot.
-Character lock: in [CONTINUITY] write ONE fixed phrase per character in the form "NAME, age, hair, clothes" (e.g. "MARGARET, 62, silver bob, navy cardigan, pearl earrings"). Paste that exact phrase, word for word, into EVERY shot where the character is on screen, never reworded or shortened, so the face and clothes stay the same in every clip.
-Crowd: if the scene has other people around (party, dinner, office, church, wedding, memorial), [CONTINUITY] says "Blurred crowd in the background, faces not visible." Write "Nobody else on screen." only when the characters are really alone.
-In each shot: 1-2 people on screen, one clear action, at most ONE line of dialogue, framing (macro/close-up/medium), camera move and emotion.
-Show feelings on faces and hands, not in words: a glass freezing mid-air, a face going pale, a jaw tightening, fingers digging into a sleeve. Make the key proof or secret a visible object the camera lands on (a bracelet, a contract, a name on a phone screen).
-Physical contact (a slap, a grab, a shove) visibly lands on the right person and shows the reaction; nobody hits the air. Each person keeps the same left/right side of the frame in every shot. A shot may open with a sub-timed macro insert (e.g. "0.0-0.7 macro: white-knuckled fingers twisting an apron") before cutting to faces. Characters not needed on camera are a voice only ("VINCENT: a voice on the phone only"); objects that matter (envelope, phone, ring) are named in [CONTINUITY] and keep the same state in every shot.
+
+How to write the video prompt (official Seedance 2.0 guide):
+- Order: format, characters, scene (place, time, light and colour tone), shots, style and quality, constraints. Short and focused: never paste story text; at most 4 people on screen in the whole reel.
+- Characters: define each person ONCE in the Characters line as "LABEL: man/woman, age, 2-3 stable features (hair, signature clothing, one accessory)". Then call them by exactly that LABEL every time they appear in a shot, never a nickname or a different description. Voice-only people: "LABEL: a voice on the phone only". Objects that matter (envelope, phone, ring) are named once with their state. If other people are around (party, dinner, office, church, wedding, memorial) add "Blurred crowd in the background, faces not visible."; otherwise "Nobody else on screen."
+- Shots: label them "Shot 1 (<framing>, <beat>):" in story order with NO timestamps (Seedance paces shots itself). Inside each shot, in this order: one camera move or transition (medium shot, close-up, slow push-in, fixed camera, "cut to"; never two moves in one shot), then who does what with range, speed and force (slowly raises a hand, grips her wrist hard), then where they stand, then sound.
+- Movement: prefer slow, controlled, continuous moves; avoid sprinting, big jumps or wild struggles. Tension comes from small hard beats: a grip on a wrist, a folder slammed on a table, a glass set down too hard. Physical contact (a slap, a grab) lands on the right person and shows the reaction. Each person keeps the same left/right side of the frame in every shot.
+- Emotion: never write "angry" or "sad"; show it in the body, e.g. ${EMOTIONS}
+- Make the key proof or secret a visible object the camera lands on (a bracelet, a contract, a name on a phone screen).
+- Dialogue: in curly braces right after the speaker, e.g. GRANT says {Just sign the paper.}. One line per shot at most, under 15 words, about ${sec === 15 ? 25 : 50} spoken words in the whole reel, all in English, never mixed with another language. Put dialogue shots in a fixed or slow camera close-up so lips stay in sync, and leave the last moment silent.
+- Sound: music in round brackets, e.g. (low tense strings building), sound effects in angle brackets, e.g. <a chair scraping>. Never use square brackets anywhere: Seedance turns them into on-screen subtitles.
 
 Reel format (keys exactly as written, one reel after another):
 === REEL A ===
@@ -74,12 +84,12 @@ hook: <first sentence spoken in the first 2 seconds, max 15 words>
 cover_text: <3-5 UPPERCASE words for the cover image>
 caption: <hook line, blank line, 400-700 word retelling of Part ${n} that stops before the cliffhanger is answered, last line sends readers to Part ${n + 1}>
 prompt:
-[FORMAT] Vertical 9:16, ${sec} s, ${shots} hard-cut shots, total ${sec} s${sec === 30 ? ' (two 15 s runs: shots 1-3, then 4-6)' : ''}.
-[STYLE] <photorealistic American cinematic drama look, lens, light, mood>
-[CONTINUITY] <one lock phrase per character: "NAME, age, hair, clothes."; voice-only characters as "NAME: a voice ... only."; key objects and their state; the setting; the crowd line>
+Format: Vertical 9:16, ${sec} s, ${shots} shots, photorealistic American live-action family drama, all dialogue in English with natural American accents.
+Characters: <LABEL: woman, age, features. LABEL: man, age, features. key objects. crowd line>
+Scene: <place, time of day, light and colour tone>
 ${shotLines(sec)}
-[AUDIO] <sound effects, action-drama music mood>. All dialogue in English with natural American accents, natural lip-sync, short pauses between lines. Dialogue exactly as written.
-[AVOID] No subtitles, no on-screen text or end card, no readable text on any object, no cartoonish expressions, no logos, no watermarks, no face, hair or clothing changes between shots, no duplicate people, no distorted hands, no extra people, no gunfire, no graphic injury.`;
+Style: cinematic HD, rich detail, natural colours, soft practical light, shallow depth of field, handheld intimacy. (music mood)
+Constraints: Keep it subtitle-free; avoid generating any text or subtitles. Do not generate a logo. Do not generate a watermark. Faces stay stable without deformation; movements are natural and smooth, with no stutter or flicker; realistic lip articulation, no exaggerated mouth opening. Throughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame. No gunfire, no graphic injury.`;
 };
 
 export function reelsPrompt(v: { title: string; slug: string; part: number; partTitle: string; text: string; notes: string; seconds?: ReelSeconds }) {
@@ -123,7 +133,7 @@ export const OUTLINE_SCHEMA = {
     premise: { type: 'string' },
     characters: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['name', 'age', 'role', 'look'], properties: {
       name: { type: 'string' }, age: { type: 'integer' }, role: str('relation to the narrator and part in the plot'),
-      look: str('fixed on-screen look for image/video consistency, short: hair, build, signature clothing (used as the lock phrase "NAME, age, look")') } } },
+      look: str('fixed on-screen look for image/video consistency, short: hair, build, signature clothing (used in the reel Characters line as "LABEL: man/woman, age, look")') } } },
     timeline: { type: 'array', items: { type: 'string' }, description: 'dated beats (weekday + time) so days, opening hours and ages stay plausible' },
     parts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'title', 'beats', 'cliffhanger', 'open_threads'], properties: {
       n: { type: 'integer' }, title: { type: 'string' }, beats: str('the scenes of this part, enough for the full word count'), cliffhanger: str('a present-moment event or line on the page, not a memory'),
@@ -181,7 +191,7 @@ genre: ${o.genre || v.genre || 'Family Drama'}
 (continue until Part ${v.parts})
 
 ${REEL_RULES(1, v.reels ?? 3, v.seconds ?? 15, o)}
-Lock phrases in [CONTINUITY] are "NAME, age, look" built from the outline's characters, so images and every reel match.${v.visual ? `
+The reel's Characters line uses the outline's characters (first name in capitals as LABEL, age, look), so images and every reel match.${v.visual ? `
 Match the camera, light and colour mood of the original reel (described below in words) but invent new people, places and shots:
 ${v.visual}` : ''}`;
 }
@@ -219,7 +229,7 @@ TITLE: ${v.title}
 """
 ${v.body}
 """${v.reels ? `
-Also check the reels below (report as kind "reel" or "hook"): names, ages, looks and dialogue match Part 1; each character's lock phrase in [CONTINUITY] is pasted word for word into every shot where they are on screen; the crowd line fits the scene (a scene with guests or coworkers never says "Nobody else on screen"); at most one line of dialogue per shot; the reel opens on Part 1's opening scene; nothing after Part 1 is revealed; the hook is concrete (WHO did WHAT to WHOM, shock in the first 5 words, max 15 words) and is a line actually spoken in Part 1; hook/cover_text/caption sell the title's promise rather than a side detail; the caption retelling is 400-700 words; and the hooks differ (when there are several). Fix every miss with edits: replace the whole broken line (a hook line, a [CONTINUITY] line or a [SHOT ...] line) with the corrected one.
+Also check the reels below (report as kind "reel" or "hook"): names, ages, looks and dialogue match Part 1; every character is defined once in the Characters line and then called by exactly that LABEL in every shot; the crowd line fits the scene (a scene with guests or coworkers never says "Nobody else on screen"); shots have no timestamps; dialogue is in {curly braces}, at most one line per shot, under 15 words; there are no square brackets anywhere in the prompt; one camera move per shot; emotions are shown as body details, not named; the reel opens on Part 1's opening scene; nothing after Part 1 is revealed; the hook is concrete (WHO did WHAT to WHOM, shock in the first 5 words, max 15 words) and is a line actually spoken in Part 1; hook/cover_text/caption sell the title's promise rather than a side detail; the caption retelling is 400-700 words; and the hooks differ (when there are several). Fix every miss with edits: replace the whole broken line (a hook line, the Characters line or a Shot line) with the corrected one.
 REELS:
 """
 ${v.reels}

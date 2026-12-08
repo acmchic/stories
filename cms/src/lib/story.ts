@@ -202,13 +202,13 @@ export const setBlockTitle = (text: string, title: string) =>
   text.replace(/^(---\n[\s\S]*?^title:)[^\n]*$/m, `$1 ${JSON.stringify(title)}`);
 
 /**
- * Rule checks on a reel (no model). Lock phrases come from [CONTINUITY] entries shaped "NAME, age, ...":
- * every shot that names the character must carry the whole phrase.
+ * Rule checks on a reel (no model), for the Seedance prompt format in prompts.ts:
+ * "Characters: LABEL: ..." defined once, "Shot n (...):" lines without timestamps, {dialogue}, no square brackets.
  */
 export function reelChecks(r: { hook: string; caption: string; prompt: string }, partText: string, shots: number) {
   const out: string[] = [];
   const norm = (t: string) => t.toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const hook = r.hook.replace(/^["“]|["”]$/g, '').trim();
+  const hook = r.hook.replace(/^["“{]|["”}]$/g, '').trim();
   const hw = wordsOf(hook).length;
   if (!hook) out.push('Reel thiếu hook.');
   else {
@@ -217,16 +217,15 @@ export function reelChecks(r: { hook: string; caption: string; prompt: string },
   }
   const cw = wordsOf(r.caption).length;
   if (cw < 350 || cw > 750) out.push(`Caption dài ${cw} từ (cần 400-700 từ kể lại Part).`);
-  const shotList = [...r.prompt.matchAll(/^\[SHOT[^\]]*\]([^\n]*)/gm)].map((m) => m[0]);
-  if (shotList.length !== shots) out.push(`Prompt có ${shotList.length} shot, cần đúng ${shots}.`);
-  const cont = r.prompt.match(/^\[CONTINUITY\]([^\n]*)/m)?.[1] ?? '';
-  if (!cont) out.push('Prompt thiếu dòng [CONTINUITY].');
-  const locks = [...cont.matchAll(/\b([A-Z][A-Z'"-]+(?: [A-Z][A-Z'"-]+)*), \d{1,3}\b[^.]*/g)].map((m) => ({ name: m[1], phrase: m[0].trim() }));
-  shotList.forEach((shot, i) => {
-    for (const l of locks) {
-      const first = l.name.split(' ')[0];
-      if (new RegExp(`\\b${first}\\b`, 'i').test(shot) && !shot.includes(l.phrase)) out.push(`Shot ${i + 1} có ${first} nhưng không dán nguyên câu khoá "${l.phrase}".`);
-    }
-  });
+  const p = r.prompt;
+  const shotList = [...p.matchAll(/^Shot (\d+)[^:\n]*:(.*)$/gm)];
+  if (shotList.length !== shots) out.push(`Prompt có ${shotList.length} dòng "Shot n (...):", cần đúng ${shots}.`);
+  if (!/^Characters:/m.test(p)) out.push('Prompt thiếu dòng "Characters:" định nghĩa nhân vật.');
+  if (/[\[\]]/.test(p)) out.push('Prompt có ngoặc vuông [ ]: Seedance hiểu là phụ đề và in chữ lên video.');
+  if (/\d+(\.\d+)?\s*[–-]\s*\d+(\.\d+)?\s*s\b/.test(p)) out.push('Prompt có mốc giây (vd 0–3 s): Seedance chạy không ổn định, chỉ dùng Shot 1, Shot 2…');
+  const lines = [...p.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
+  if (!lines.length) out.push('Prompt không có thoại trong {ngoặc nhọn}.');
+  for (const l of lines) if (wordsOf(l).length > 15) out.push(`Câu thoại "${l.slice(0, 60)}…" dài ${wordsOf(l).length} từ (tối đa 15).`);
+  shotList.forEach((m) => { if ((m[2].match(/\{/g)?.length ?? 0) > 1) out.push(`Shot ${m[1]} có hơn 1 câu thoại.`); });
   return out;
 }

@@ -79,7 +79,7 @@ export function startReviewJob(storyId: number, model = '') {
 export function startReelsJob(storyId: number, part: number, notes: string, model = '') {
   const s = one('SELECT * FROM stories WHERE id = ?', storyId);
   const cast = (() => { try { return JSON.parse(s.outline_json || '{}').characters ?? []; } catch { return []; } })();
-  if (cast.length) notes = `${notes}\nIn [CONTINUITY] use exactly these character looks so every reel matches: ${cast.map((c: any) => `${c.name} (${c.age}): ${c.look}`).join('; ')}`.trim();
+  if (cast.length) notes = `${notes}\nIn the reel's Characters line use exactly these character looks so every reel matches: ${cast.map((c: any) => `${c.name} (${c.age}): ${c.look}`).join('; ')}`.trim();
   const p = splitParts(s.body).find((x) => x.n === part);
   // Same length as the story's existing reels ("[FORMAT] Vertical 9:16, 30 s"), default 15 s.
   const prev = one("SELECT prompt FROM reels WHERE story_id = ? AND prompt != '' ORDER BY id LIMIT 1", storyId)?.prompt ?? '';

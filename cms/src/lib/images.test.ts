@@ -28,3 +28,18 @@ test('image specs', () => {
   assert.match(characterSpec(cast[0]).prompt, /44 years old/);
   assert.equal(blogCoverSpec({ title: 'T', reel_scene: 'Nora is handcuffed' }, cast).aspect, '16:9');
 });
+
+test('parseReelPrompt: official Seedance format', async () => {
+  const { parseReelPrompt } = await import('./image-prompts.ts');
+  const r = parseReelPrompt(`Format: Vertical 9:16, 15 s.
+Characters: NORA: woman, 44, gray bob.
+Scene: kitchen.
+Shot 1 (close-up, hook): Fixed camera. NORA says {There it is.}
+Shot 2 (medium, conflict): Cut to the door.
+second line of shot 2
+Style: cinematic HD. (soft piano)
+Constraints: Keep it subtitle-free.`);
+  assert.equal(r.continuity, 'NORA: woman, 44, gray bob.');
+  assert.equal(r.style, 'cinematic HD. (soft piano)');
+  assert.deepEqual(r.shots.map((s) => [s.n, s.meta, s.text]), [[1, 'close-up, hook', 'Fixed camera. NORA says {There it is.}'], [2, 'medium, conflict', 'Cut to the door.\nsecond line of shot 2']]);
+});

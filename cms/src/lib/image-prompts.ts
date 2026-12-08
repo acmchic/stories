@@ -8,11 +8,13 @@ export type ImageSpec = { kind: 'character' | 'shot' | 'cover_reel' | 'cover_blo
 const NO_TEXT = 'No text, no subtitles, no captions, no logos, no watermark.';
 const firstName = (c: Character) => c.name.split(/\s+/)[0];
 
+/** Reel prompt parts. New format: "Style: ..." / "Characters: ..." / "Shot 1 (close-up, hook): ...". Old: "[STYLE]", "[CONTINUITY]", "[SHOT 1 · ...]". */
 export function parseReelPrompt(prompt: string) {
-  const tag = (t: string) => prompt.match(new RegExp(`\\[${t}\\]\\s*([^\\n]*(?:\\n(?!\\[)[^\\n]*)*)`))?.[1].trim() ?? '';
-  const shots: Shot[] = [...prompt.matchAll(/\[SHOT\s+(\d+)([^\]]*)\]\s*([^\n]*(?:\n(?!\[)[^\n]*)*)/g)]
-    .map((m) => ({ n: Number(m[1]), meta: m[2].replace(/^[\s·]+/, '').trim(), text: m[3].trim() }));
-  return { style: tag('STYLE'), continuity: tag('CONTINUITY'), shots };
+  const STOP = '(?=\\n(?:\\[|[A-Z][A-Za-z ]{1,20}(?: \\d+)?(?: \\([^)\\n]*\\))?:)|(?![\\s\\S]))';
+  const tag = (t: string, label: string) => prompt.match(new RegExp(`(?:\\[${t}\\]|^${label}:)\\s*([\\s\\S]*?)${STOP}`, 'm'))?.[1].trim() ?? '';
+  const shots: Shot[] = [...prompt.matchAll(new RegExp(`^(?:\\[SHOT\\s+(\\d+)([^\\]]*)\\]|Shot\\s+(\\d+)\\s*(?:\\(([^)\\n]*)\\))?:)\\s*([\\s\\S]*?)${STOP}`, 'gm'))]
+    .map((m) => ({ n: Number(m[1] ?? m[3]), meta: (m[2] ?? m[4] ?? '').replace(/^[\s·]+/, '').trim(), text: m[5].trim() }));
+  return { style: tag('STYLE', 'Style'), continuity: tag('CONTINUITY', 'Characters'), shots };
 }
 
 /** Characters named in a piece of text (first name match), max 4 (Gemini Flash takes up to 4 character references). */

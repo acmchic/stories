@@ -96,17 +96,20 @@ test('editor helpers', () => {
   assert.equal(setBlockTitle('---\ntitle: Old\nslug: s\n---\n## Part 1: A', 'New "One"'), '---\ntitle: "New \\"One\\""\nslug: s\n---\n## Part 1: A');
 });
 
-test('reelChecks: hook from the part, lock phrase in every shot, shot count', async () => {
+test('reelChecks: Seedance format rules', async () => {
   const { reelChecks } = await import('./story.ts');
-  const prompt = `[FORMAT] Vertical 9:16, 15 s
-[CONTINUITY] MAYA ROSS, 34, auburn bob, green scrubs. DEREK, 40, gray suit. Blurred crowd in the background, faces not visible.
-[SHOT 1 · 0.0–3.8 s · close-up · hook] MAYA ROSS, 34, auburn bob, green scrubs, slams the folder: "You sold my mother's house."
-[SHOT 2 · 3.8–7.5 s · medium · conflict] Derek laughs.`;
+  const good = `Format: Vertical 9:16, 15 s, 4 shots.
+Characters: MAYA: woman, 34, auburn bob, green scrubs. DEREK: man, 40, gray suit. Nobody else on screen.
+Scene: hospital hallway, night, cold blue light.
+Shot 1 (close-up, hook): Fixed camera. MAYA slams the folder down, says {You sold my mother's house.}
+Shot 2 (medium, conflict): Cut to DEREK, a slow smirk, says {It was mine to sell.}
+Shot 3 (close-up, twist): Slow push-in on the deed in MAYA's hand.
+Shot 4 (close-up, cliffhanger): The camera holds on DEREK's pale face.
+Style: cinematic HD. (low tense strings)
+Constraints: Keep it subtitle-free.`;
   const part = 'She stood up. "You sold my mother\'s house," I said.';
-  const out = reelChecks({ hook: 'You sold my mother\'s house.', caption: 'x', prompt }, part, 4);
-  assert.ok(out.some((x) => x.includes('2 shot, cần đúng 4')));
-  assert.ok(out.some((x) => x.startsWith('Shot 2 có DEREK')));
-  assert.ok(!out.some((x) => x.startsWith('Shot 1')));
-  assert.ok(!out.some((x) => x.startsWith('Hook')));
-  assert.ok(reelChecks({ hook: 'Nobody says this', caption: '', prompt }, part, 2).some((x) => x.startsWith('Hook "Nobody')));
+  const ok = reelChecks({ hook: "You sold my mother's house.", caption: 'x '.repeat(500), prompt: good }, part, 4);
+  assert.deepEqual(ok, []);
+  const bad = reelChecks({ hook: 'Nobody says this', caption: 'x', prompt: '[SHOT 1 · 0.0–3.8 s] MAYA says {a} {b}\nShot 1 (x): {one} {two}' }, part, 4);
+  for (const k of ['Hook "Nobody', 'Caption', 'cần đúng 4', 'Characters:', 'ngoặc vuông', 'mốc giây', 'hơn 1 câu thoại']) assert.ok(bad.some((x) => x.includes(k)), k);
 });
