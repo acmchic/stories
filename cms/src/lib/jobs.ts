@@ -1,9 +1,9 @@
 // Background writing jobs: Claude Code writes, the CMS saves the result as a draft story and/or reels.
 import { one, run } from './db.ts';
 import { runClaude } from './claude.ts';
-import { system, reelsPrompt, CAST_SCHEMA, castPrompt, reelSeconds } from './prompts.ts';
+import { system, reelsPrompt, CAST_SCHEMA, castPrompt, reelSeconds, videoPromptOnly, shotCount } from './prompts.ts';
 import { writeStory, reviewStory } from './pipeline.ts';
-import { parseClaude, splitParts } from './story.ts';
+import { parseClaude, splitParts, reelChecks } from './story.ts';
 import { addReels, uniqueSlug } from './reels.ts';
 import { autoImages } from './images.ts';
 
@@ -90,6 +90,39 @@ export function startReelsJob(storyId: number, part: number, notes: string, mode
     const r = await runClaude(reelsPrompt({ title: s.title, slug: s.slug, part, partTitle: p.title, text: p.text, notes, seconds }), system(), 10 * 60_000, model || undefined);
     await save(id, r.text);
     return r;
+  });
+  return id;
+}
+
+/**
+ * "Tạo lại prompt": rewrite only the video prompt of one reel (story, hook and caption stay).
+ * The automatic reel checks run on the result; one more attempt gets the misses fed back, and the better one is kept.
+ */
+export function startPromptJob(reelId: number, model = '') {
+  const r = one('SELECT * FROM reels WHERE id = ?', reelId);
+  if (!r) throw new Error('Không tìm thấy reel');
+  const s = one('SELECT * FROM stories WHERE id = ?', r.story_id);
+  const p = splitParts(s.body).find((x) => x.n === r.part);
+  if (!p) throw new Error(`Truyện không có Part ${r.part}`);
+  const seconds = reelSeconds(r.prompt.match(/^(?:Format:|\[FORMAT\])[^\n]*?(\d+) s\b/m)?.[1]);
+  const cast = (() => { try { return (JSON.parse(s.outline_json || '{}').characters ?? []).map((c: any) => `${c.name.split(' ')[0].toUpperCase()} (${c.age}): ${c.look}`).join('; '); } catch { return ''; } })();
+  const id = Number(run("INSERT INTO jobs (kind, story_id, input_json, stage) VALUES ('prompt', ?, ?, 'Claude đang viết lại prompt video')", r.story_id, JSON.stringify({ part: r.part, reel: reelId })).lastInsertRowid);
+  // Only issues about the prompt itself (hook and caption are not rewritten here).
+  const issues = (prompt: string) => reelChecks({ hook: r.hook, caption: r.caption, prompt }, p.text, shotCount(seconds)).filter((x) => !/^(Hook|Caption|Reel thiếu hook)/.test(x));
+  finish(id, async () => {
+    let best = '', bestIssues: string[] = [], cost = 0;
+    for (let i = 0; i < 2; i++) {
+      run('UPDATE jobs SET stage = ? WHERE id = ?', i ? `Lần 2: sửa ${bestIssues.length} lỗi còn lại` : 'Claude đang viết lại prompt video', id);
+      const out = await runClaude(videoPromptOnly({ title: s.title, part: r.part, text: p.text, hook: r.hook, seconds, cast, fix: bestIssues }), system(), 6 * 60_000, model || undefined);
+      cost += out.cost ?? 0;
+      const prompt = out.text.slice(Math.max(0, out.text.indexOf('Format:'))).trim();
+      const found = issues(prompt);
+      if (!best || found.length < bestIssues.length) { best = prompt; bestIssues = found; }
+      if (!bestIssues.length) break;
+    }
+    if (!best.startsWith('Format:')) throw new Error('Claude không trả về prompt bắt đầu bằng "Format:"');
+    run("UPDATE reels SET prompt = ?, updated_at = datetime('now') WHERE id = ?", best, reelId);
+    return { text: bestIssues.length ? `Còn ${bestIssues.length} lỗi: ${bestIssues.join(' | ')}` : 'Prompt đạt mọi kiểm tra tự động.', cost, storyId: r.story_id };
   });
   return id;
 }

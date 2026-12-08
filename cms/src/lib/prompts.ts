@@ -48,11 +48,34 @@ const BEATS: Record<ReelSeconds, string[]> = {
 /** "Shot n (<framing>, beat):" lines; Seedance paces shots itself (fixed timestamps make it unstable). */
 const shotLines = (sec: ReelSeconds) => {
   const beats = BEATS[sec], half = beats.length / 2;
-  return beats.map((b, i) => `${sec === 30 && i === half ? `Run 2: Generate the content after Video 1, same characters, place and light.\n` : ''}Shot ${i + 1} (<framing>, ${b}): ${i ? '...' : '<one camera move>. LABEL <action with range, speed and force, emotion shown in face and hands>, says {line}. <sound effect>'}${i === beats.length - 1 ? ' The camera holds on <face or object>, the question unanswered.' : ''}`).join('\n');
+  return beats.map((b, i) => `${sec === 30 && i === half ? `Run 2: Generate the content after Video 1, same characters, place and light.\n` : ''}Shot ${i + 1} (<framing>, ${b}): ${i ? '...' : '<one camera move>. LABEL <action with range, speed and force, emotion shown in face and hands>, says {line}. <sound effect>'}${i === beats.length - 1 ? ' The camera holds on <face or object>.' : ''}`).join('\n');
 };
 export const shotCount = (sec: ReelSeconds) => BEATS[sec].length;
 
 const EMOTIONS = `Anger: fists clenched, jaw tight, chest heaving, words squeezed through gritted teeth. Shock: a glass frozen mid-air, face draining pale, lips parted. Hurt: head lowered, shoulders trembling slightly, eyes reddening, tears welling but not falling. Fear: eyes darting, quick shallow breaths, fingers gripping a sleeve. Contempt: a slow smirk, chin raised, eyes looking down.`;
+
+/** Hard cap for the whole video prompt: CapCut / Dreamina / some APIs reject or cut prompts over 2,000 characters. */
+export const PROMPT_MAX = 1800;
+
+/** How to write the Seedance video prompt (shared by full reels and "Tạo lại prompt"). */
+const videoRules = (sec: ReelSeconds) => `How to write the video prompt (official Seedance 2.0 guide):
+- LENGTH: the whole prompt, from "Format:" to the end of "Constraints:", stays UNDER ${PROMPT_MAX} characters (CapCut and Dreamina refuse or cut longer prompts). Each shot is 1-2 short sentences; each character is one short phrase. Cut adjectives before cutting actions or dialogue.
+- CONTENT FILTER: CapCut and Dreamina block videos that show harm. Never show or name wounds, scratches, blood, bruises or injuries; never show a hit landing (show the second before or the face after instead); no child in distress or being grabbed (a child may stand calmly in the background, or leave the child out); no weapons. Avoid the words blood, wound, scratch, bleed, slap, punch, hit, kill, dead, rip and tear anywhere in the prompt, dialogue included (say "late mom", "pulled", "snatched").
+- Order: format, characters, scene (place, time, light and colour tone), shots, style, constraints. Never paste story text; at most 4 people on screen in the whole reel.
+- Characters: define each person ONCE in the Characters line as "LABEL: man/woman, age, 2-3 stable features (hair, signature clothing, one accessory)". Then call them by exactly that LABEL in every shot, never a nickname. Voice-only people: "LABEL: a voice on the phone only". Name the key object once. If other people are around (party, dinner, office, church) add "Blurred crowd in the background."; otherwise "Nobody else on screen."
+- Shots: "Shot 1 (<framing>, <beat>):" in story order, NO timestamps. Inside each shot: one camera move (medium shot, close-up, slow push-in, fixed camera, "cut to"; never two moves), then who does what with speed and force, then sound.
+- Movement: slow, controlled, continuous; no sprinting, jumps or struggles. Tension comes from small hard beats: a hand snatching an object, a grip on a wrist, a folder slammed on a table. Each person keeps the same left/right side of the frame.
+- Emotion: never write "angry" or "sad"; show it in the body, e.g. ${EMOTIONS}
+- Make the key proof or secret a visible object the camera lands on (a bracelet, a contract, a name on a phone screen).
+- Dialogue: in curly braces right after the speaker, e.g. GRANT says {Just sign the paper.}. At most one line per shot, under 12 words, about ${sec === 15 ? 25 : 50} spoken words in the whole reel, all in English. Dialogue shots use a fixed or slow close-up; the last moment is silent.
+- Sound: music in round brackets (low tense strings), sound effects in angle brackets <a chair scraping>. Never use square brackets: Seedance turns them into subtitles.`;
+
+const videoFormat = (sec: ReelSeconds) => `Format: Vertical 9:16, ${sec} s, ${shotCount(sec)} shots, photorealistic American live-action family drama, English dialogue, American accents.
+Characters: <LABEL: woman, age, features. LABEL: man, age, features. key object. crowd line>
+Scene: <place, time of day, light and colour tone>
+${shotLines(sec)}
+Style: cinematic HD, natural colours, soft light, shallow depth of field. (music mood)
+Constraints: No subtitles, no on-screen text, no logo, no watermark. Stable faces, natural lip-sync, smooth motion. No duplicate or twin characters; each character appears once per frame.`;
 
 const REEL_RULES = (n: number, count = 3, sec: ReelSeconds = 15, plan?: { hook_line?: string; reel_last_line?: string; reel_scene?: string }) => {
   const shots = shotCount(sec);
@@ -67,15 +90,7 @@ ${plan?.hook_line ? `Reel A's hook is the planned hook line, word for word: "${p
 Caption (this is the Facebook post text above the reel, the way viral drama pages post): line 1 is a one-sentence SHOCKING hook that makes people tap "See more" and hides the outcome. Then a blank line and a 400-700 word retelling of Part ${n} in first person, in fresh wording (same characters and events, short 1-2 sentence paragraphs, plain spoken American English, easy to read on a phone). Stop at the most tense moment just before Part ${n}'s cliffhanger is answered, then one last line that sends readers to Part ${n + 1} (e.g. "Read what happens next in Part ${n + 1}."), because the link posted with the reel goes to Part ${n + 1}. No links, no "link in comments", no hashtags.
 Hook, cover_text, caption and the last shot sell the story's core promise (what the title promises), never a side detail. The hook is a line a character actually says in Part ${n}, word for word. The last shot uses the strongest reveal or threat of Part ${n}, without going past it.
 
-How to write the video prompt (official Seedance 2.0 guide):
-- Order: format, characters, scene (place, time, light and colour tone), shots, style and quality, constraints. Short and focused: never paste story text; at most 4 people on screen in the whole reel.
-- Characters: define each person ONCE in the Characters line as "LABEL: man/woman, age, 2-3 stable features (hair, signature clothing, one accessory)". Then call them by exactly that LABEL every time they appear in a shot, never a nickname or a different description. Voice-only people: "LABEL: a voice on the phone only". Objects that matter (envelope, phone, ring) are named once with their state. If other people are around (party, dinner, office, church, wedding, memorial) add "Blurred crowd in the background, faces not visible."; otherwise "Nobody else on screen."
-- Shots: label them "Shot 1 (<framing>, <beat>):" in story order with NO timestamps (Seedance paces shots itself). Inside each shot, in this order: one camera move or transition (medium shot, close-up, slow push-in, fixed camera, "cut to"; never two moves in one shot), then who does what with range, speed and force (slowly raises a hand, grips her wrist hard), then where they stand, then sound.
-- Movement: prefer slow, controlled, continuous moves; avoid sprinting, big jumps or wild struggles. Tension comes from small hard beats: a grip on a wrist, a folder slammed on a table, a glass set down too hard. Physical contact (a slap, a grab) lands on the right person and shows the reaction. Each person keeps the same left/right side of the frame in every shot.
-- Emotion: never write "angry" or "sad"; show it in the body, e.g. ${EMOTIONS}
-- Make the key proof or secret a visible object the camera lands on (a bracelet, a contract, a name on a phone screen).
-- Dialogue: in curly braces right after the speaker, e.g. GRANT says {Just sign the paper.}. One line per shot at most, under 15 words, about ${sec === 15 ? 25 : 50} spoken words in the whole reel, all in English, never mixed with another language. Put dialogue shots in a fixed or slow camera close-up so lips stay in sync, and leave the last moment silent.
-- Sound: music in round brackets, e.g. (low tense strings building), sound effects in angle brackets, e.g. <a chair scraping>. Never use square brackets anywhere: Seedance turns them into on-screen subtitles.
+${videoRules(sec)}
 
 Reel format (keys exactly as written, one reel after another):
 === REEL A ===
@@ -84,12 +99,7 @@ hook: <first sentence spoken in the first 2 seconds, max 15 words>
 cover_text: <3-5 UPPERCASE words for the cover image>
 caption: <hook line, blank line, 400-700 word retelling of Part ${n} that stops before the cliffhanger is answered, last line sends readers to Part ${n + 1}>
 prompt:
-Format: Vertical 9:16, ${sec} s, ${shots} shots, photorealistic American live-action family drama, all dialogue in English with natural American accents.
-Characters: <LABEL: woman, age, features. LABEL: man, age, features. key objects. crowd line>
-Scene: <place, time of day, light and colour tone>
-${shotLines(sec)}
-Style: cinematic HD, rich detail, natural colours, soft practical light, shallow depth of field, handheld intimacy. (music mood)
-Constraints: Keep it subtitle-free; avoid generating any text or subtitles. Do not generate a logo. Do not generate a watermark. Faces stay stable without deformation; movements are natural and smooth, with no stutter or flicker; realistic lip articulation, no exaggerated mouth opening. Throughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame. No gunfire, no graphic injury.`;
+${videoFormat(sec)}`;
 };
 
 export function reelsPrompt(v: { title: string; slug: string; part: number; partTitle: string; text: string; notes: string; seconds?: ReelSeconds }) {
@@ -104,6 +114,21 @@ slug: ${v.slug}
 ---
 
 ${REEL_RULES(v.part, 3, v.seconds ?? 15)}`;
+}
+
+/** "Tạo lại prompt": only the video prompt of one reel, from the part text and the reel's hook. */
+export function videoPromptOnly(v: { title: string; part: number; text: string; hook: string; seconds: ReelSeconds; cast?: string; fix?: string[] }) {
+  return `Story: "${v.title}". Part ${v.part}:
+"""
+${v.text}
+"""
+Write ONLY the Seedance video prompt for a ${v.seconds}-second reel that shows the opening scene of Part ${v.part}: same people, place and dialogue, a shocking line or face first, a twist in the middle, the strongest threat or reveal of Part ${v.part} at the end, left unanswered. Nothing after Part ${v.part}.
+Shot 1's spoken line is the reel hook, word for word unless it breaks the content filter rule (then the closest filter-safe wording): "${v.hook}".
+${v.cast ? `Characters (use these looks): ${v.cast}\n` : ''}
+${videoRules(v.seconds)}
+${v.fix?.length ? `\nYour previous attempt broke these rules, fix them all:\n- ${v.fix.join('\n- ')}\n` : ''}
+Reply with the prompt only, starting with "Format:", no other text:
+${videoFormat(v.seconds)}`;
 }
 
 // ---------- 3-step pipeline: outline → write → editor review ----------
@@ -158,7 +183,7 @@ First fill formula (every slot: the reference's, then the new story's of the sam
 New names, places, evidence, twists and ending. The narrator speaks in first person.
 ${ENGAGEMENT}
 Every part except the last ends on a distinct cliffhanger and lists its open threads; the last part pays off every setup and closes every open thread with a satisfying twist and justice.
-Plan the reel now: reel_scene, hook_line and reel_last_line. Follow these hook rules:
+Plan the reel now: reel_scene, hook_line and reel_last_line. Both lines must also pass CapCut/Dreamina video filters: no words about blood, wounds, scratches, hitting, killing or death (say "late mom", "snatched"). Follow these hook rules:
 ${hookSetting('rules')}
 Check plausibility now: weekdays, office/court/bank opening hours, ages, travel times, legal steps, where each character lives.
 Titles: max 10 words, dramatic and clear, and written from the narrator's point of view (e.g. "my late father-in-law", not "grandpa" if the narrator is the daughter-in-law).
@@ -229,7 +254,7 @@ TITLE: ${v.title}
 """
 ${v.body}
 """${v.reels ? `
-Also check the reels below (report as kind "reel" or "hook"): names, ages, looks and dialogue match Part 1; every character is defined once in the Characters line and then called by exactly that LABEL in every shot; the crowd line fits the scene (a scene with guests or coworkers never says "Nobody else on screen"); shots have no timestamps; dialogue is in {curly braces}, at most one line per shot, under 15 words; there are no square brackets anywhere in the prompt; one camera move per shot; emotions are shown as body details, not named; the reel opens on Part 1's opening scene; nothing after Part 1 is revealed; the hook is concrete (WHO did WHAT to WHOM, shock in the first 5 words, max 15 words) and is a line actually spoken in Part 1; hook/cover_text/caption sell the title's promise rather than a side detail; the caption retelling is 400-700 words; and the hooks differ (when there are several). Fix every miss with edits: replace the whole broken line (a hook line, the Characters line or a Shot line) with the corrected one.
+Also check the reels below (report as kind "reel" or "hook"): names, ages, looks and dialogue match Part 1; every character is defined once in the Characters line and then called by exactly that LABEL in every shot; the crowd line fits the scene (a scene with guests or coworkers never says "Nobody else on screen"); shots have no timestamps; dialogue is in {curly braces}, at most one line per shot, under 15 words; there are no square brackets anywhere in the prompt; the whole prompt is under ${PROMPT_MAX} characters; nothing shows or names wounds, blood, a hit landing or a child in distress; one camera move per shot; emotions are shown as body details, not named; the reel opens on Part 1's opening scene; nothing after Part 1 is revealed; the hook is concrete (WHO did WHAT to WHOM, shock in the first 5 words, max 15 words) and is a line actually spoken in Part 1; hook/cover_text/caption sell the title's promise rather than a side detail; the caption retelling is 400-700 words; and the hooks differ (when there are several). Fix every miss with edits: replace the whole broken line (a hook line, the Characters line or a Shot line) with the corrected one.
 REELS:
 """
 ${v.reels}

@@ -221,6 +221,9 @@ export function reelChecks(r: { hook: string; caption: string; prompt: string },
   const shotList = [...p.matchAll(/^Shot (\d+)[^:\n]*:(.*)$/gm)];
   if (shotList.length !== shots) out.push(`Prompt có ${shotList.length} dòng "Shot n (...):", cần đúng ${shots}.`);
   if (!/^Characters:/m.test(p)) out.push('Prompt thiếu dòng "Characters:" định nghĩa nhân vật.');
+  if (p.length > 1800) out.push(`Prompt dài ${p.length} ký tự (tối đa 1800): CapCut/Dreamina từ chối hoặc cắt prompt dài.`);
+  const risky = [...new Set(p.toLowerCase().match(/\b(blood\w*|bleed\w*|wounds?|scratch\w*|bruis\w*|slap\w*|kill\w*|dead|rip(s|ped)?|tear(s)? off|tore|injur\w*|gun\w*|knife)\b/g) ?? [])];
+  if (risky.length) out.push(`Prompt có từ dễ bị bộ lọc CapCut/Dreamina chặn: ${risky.join(', ')}.`);
   if (/[\[\]]/.test(p)) out.push('Prompt có ngoặc vuông [ ]: Seedance hiểu là phụ đề và in chữ lên video.');
   if (/\d+(\.\d+)?\s*[–-]\s*\d+(\.\d+)?\s*s\b/.test(p)) out.push('Prompt có mốc giây (vd 0–3 s): Seedance chạy không ổn định, chỉ dùng Shot 1, Shot 2…');
   const lines = [...p.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);

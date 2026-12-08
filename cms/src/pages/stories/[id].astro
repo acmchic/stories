@@ -5,7 +5,7 @@ import ImageTile from '../../components/ImageTile.astro';
 import { all, one, run } from '../../lib/db.ts';
 import { splitParts } from '../../lib/story.ts';
 import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
-import { startReelsJob, startCastJob, startReviewJob } from '../../lib/jobs.ts';
+import { startReelsJob, startCastJob, startReviewJob, startPromptJob } from '../../lib/jobs.ts';
 import { planImages, generate, uploadImage, imagesOf, mediaUrl, imageProvider, castOf } from '../../lib/images.ts';
 import { deleteStory } from '../../lib/purge.ts';
 import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
@@ -23,6 +23,7 @@ const OK: Record<string, string> = {
   review: 'Biên tập xong: các sửa nhỏ đã được áp dụng vào nội dung. Truyện đã đăng thì bấm “Cập nhật blog”.',
 };
 let error = '', ok = OK[okParam ?? ''] ?? '';
+if (okParam === 'prompt') ok = `Đã tạo lại prompt video. ${one('SELECT output FROM jobs WHERE id = ?', Number(Astro.url.searchParams.get('job')))?.output ?? ''}`;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
@@ -50,6 +51,8 @@ if (Astro.request.method === 'POST') {
         ok = 'Đã cập nhật reel.';
         break;
       }
+      case 'redo-prompt':
+        return Astro.redirect(`/jobs/${startPromptJob(Number(g('reel')))}`);
       case 'write-reels':
         return Astro.redirect(`/jobs/${startReelsJob(id, Number(g('part')) || 1, g('notes'))}`);
       case 'auto':
@@ -236,7 +239,10 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
                 <div class="row mt-2" style="gap:6px">
                   <button type="button" class="btn btn-sm btn-primary" data-copy={`#pr${r.id}`}><Icon name="copy" /> Copy prompt video</button>
                   <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy caption</button>
+                  <button form={`redo${r.id}`} class="btn btn-sm" title="Chỉ viết lại prompt video (giữ truyện, hook, caption)"><Icon name="sparkles" /> Tạo lại prompt</button>
+                  <span class="small faint">{r.prompt.length} ký tự</span>
                 </div>
+                <form id={`redo${r.id}`} method="post" onsubmit="return confirm('Viết lại prompt video của reel này? Prompt hiện tại sẽ bị thay.')"><input type="hidden" name="action" value="redo-prompt" /><input type="hidden" name="reel" value={r.id} /></form>
                 {advanced && cast.length > 0 && (
                   <form method="post" class="mt-2">
                     <input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="reel" /><input type="hidden" name="reel" value={r.id} />
