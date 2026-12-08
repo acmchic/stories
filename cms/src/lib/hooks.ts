@@ -8,7 +8,7 @@ A stranger who knows nothing about the story must understand it instantly: WHO d
 Put the shock in the first 5 words. Prefer the most shocking real line from the story, or join its two strongest lines into one (e.g. introducing the mistress, then firing the wife).
 Use present-tense, emotional, spoken words: a betrayal, a public humiliation, a confession, a threat. Never a vague teaser ("You won't believe what happened"), never office jargon that needs explaining.
 The hook is the opening line of the reel's one conflict: who wants what and who stands in the way. The last shot ends on a line that promises payback or a secret, so viewers need Part 1 to know what happens.
-The character who says the hook is called by the same LABEL as in the reel's Characters line.
+The character who says the hook is on screen, doing something physical while saying it.
 Sound human, not AI: no em dashes, no "It's not just X, it's Y", no "little did I know", no poetic metaphors, no summary or moral. Caption follows the same rules.`,
   types: `Shocking accusation | "You stole my mother's house while she was dying."
 Confession | "I signed the divorce papers the night before our wedding."

@@ -202,8 +202,8 @@ export const setBlockTitle = (text: string, title: string) =>
   text.replace(/^(---\n[\s\S]*?^title:)[^\n]*$/m, `$1 ${JSON.stringify(title)}`);
 
 /**
- * Rule checks on a reel (no model), for the Seedance prompt format in prompts.ts:
- * "Characters: LABEL: ..." defined once, "Shot n (...):" lines without timestamps, {dialogue}, no square brackets.
+ * Rule checks on a reel (no model), for the six-beat prompt format in prompts.ts:
+ * "Characters:" list, "Location:", "[0-3s] ..." beats with dialogue lines as `Name: "line"`.
  */
 export function reelChecks(r: { hook: string; caption: string; prompt: string }, partText: string, shots: number) {
   const out: string[] = [];
@@ -218,17 +218,19 @@ export function reelChecks(r: { hook: string; caption: string; prompt: string },
   const cw = wordsOf(r.caption).length;
   if (cw < 350 || cw > 750) out.push(`Caption dài ${cw} từ (cần 400-700 từ kể lại Part).`);
   const p = r.prompt;
-  const shotList = [...p.matchAll(/^Shot (\d+)[^:\n]*:(.*)$/gm)];
-  if (shotList.length !== shots) out.push(`Prompt có ${shotList.length} dòng "Shot n (...):", cần đúng ${shots}.`);
-  if (!/^Characters:/m.test(p)) out.push('Prompt thiếu dòng "Characters:" định nghĩa nhân vật.');
-  if (p.length > 1800) out.push(`Prompt dài ${p.length} ký tự (tối đa 1800): CapCut/Dreamina từ chối hoặc cắt prompt dài.`);
+  const runs = Math.max(1, Math.round(shots / 6));
+  if (p.length > 2100 * runs) out.push(`Prompt dài ${p.length} ký tự (tối đa ${2100 * runs}): CapCut/Dreamina từ chối hoặc cắt prompt dài.`);
   const risky = [...new Set(p.toLowerCase().match(/\b(blood\w*|bleed\w*|wounds?|scratch\w*|bruis\w*|slap\w*|kill\w*|dead|rip(s|ped)?|tear(s)? off|tore|injur\w*|gun\w*|knife)\b/g) ?? [])];
   if (risky.length) out.push(`Prompt có từ dễ bị bộ lọc CapCut/Dreamina chặn: ${risky.join(', ')}.`);
-  if (/[\[\]]/.test(p)) out.push('Prompt có ngoặc vuông [ ]: Seedance hiểu là phụ đề và in chữ lên video.');
-  if (/\d+(\.\d+)?\s*[–-]\s*\d+(\.\d+)?\s*s\b/.test(p)) out.push('Prompt có mốc giây (vd 0–3 s): Seedance chạy không ổn định, chỉ dùng Shot 1, Shot 2…');
-  const lines = [...p.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
-  if (!lines.length) out.push('Prompt không có thoại trong {ngoặc nhọn}.');
+  const beats = [...p.matchAll(/^\[(\d+)\s*-\s*(\d+)\s*s\]([^\n]*)((?:\n(?!\[)[^\n]*)*)/gm)];
+  if (beats.length !== shots) out.push(`Prompt có ${beats.length} nhịp [0-3s]…, cần đúng ${shots}.`);
+  if (!/^Characters:/m.test(p)) out.push('Prompt thiếu phần "Characters:".');
+  if (!/^Location:/m.test(p)) out.push('Prompt thiếu phần "Location:".');
+  const lines = [...p.matchAll(/^[A-Z][\w .'-]{0,40}:\s*"([^"]+)"/gm)].map((m) => m[1]);
+  if (lines.length < 2) out.push('Prompt có dưới 2 câu thoại dạng Tên: "câu".');
   for (const l of lines) if (wordsOf(l).length > 15) out.push(`Câu thoại "${l.slice(0, 60)}…" dài ${wordsOf(l).length} từ (tối đa 15).`);
-  shotList.forEach((m) => { if ((m[2].match(/\{/g)?.length ?? 0) > 1) out.push(`Shot ${m[1]} có hơn 1 câu thoại.`); });
+  if (beats[0] && !/:\s*"/.test(beats[0][4])) out.push('Nhịp [0-3s] chưa có câu thoại hook.');
+  const last = beats.at(-1);
+  if (last && /:\s*"([^"]+)"/.test(last[4]) && wordsOf(last[4].match(/:\s*"([^"]+)"/)![1]).length > 10) out.push('Câu cuối reel dài hơn 10 từ: nên là câu hỏi/đe doạ ngắn.');
   return out;
 }

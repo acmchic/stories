@@ -43,3 +43,24 @@ Constraints: Keep it subtitle-free.`);
   assert.equal(r.style, 'cinematic HD. (soft piano)');
   assert.deepEqual(r.shots.map((s) => [s.n, s.meta, s.text]), [[1, 'close-up, hook', 'Fixed camera. NORA says {There it is.}'], [2, 'medium, conflict', 'Cut to the door.\nsecond line of shot 2']]);
 });
+
+test('parseReelPrompt: six-beat format', async () => {
+  const { parseReelPrompt } = await import('./image-prompts.ts');
+  const r = parseReelPrompt(`Create a 15-second cinematic realistic video.
+Use intense dramatic delivery.
+
+Characters:
+- Dante Valenti: late 30s, beard, tuxedo.
+- Leo Valenti: 4, black tuxedo.
+
+Location:
+Glass conservatory ballroom, Christmas Eve gala.
+
+[0-3s] Medium shot. Leo sobs into Dante's shoulder.
+Dante Valenti: "I'll marry whoever stops his tears."
+
+[3-6s] Close-up. Leo looks up.`);
+  assert.equal(r.continuity, '- Dante Valenti: late 30s, beard, tuxedo.\n- Leo Valenti: 4, black tuxedo.');
+  assert.equal(r.style, 'Glass conservatory ballroom, Christmas Eve gala.');
+  assert.deepEqual(r.shots.map((s) => [s.n, s.meta, s.text]), [[1, '0-3s', 'Medium shot. Leo sobs into Dante\'s shoulder.\nDante Valenti: "I\'ll marry whoever stops his tears."'], [2, '3-6s', 'Close-up. Leo looks up.']]);
+});

@@ -96,20 +96,34 @@ test('editor helpers', () => {
   assert.equal(setBlockTitle('---\ntitle: Old\nslug: s\n---\n## Part 1: A', 'New "One"'), '---\ntitle: "New \\"One\\""\nslug: s\n---\n## Part 1: A');
 });
 
-test('reelChecks: Seedance format rules', async () => {
+test('reelChecks: six-beat format rules', async () => {
   const { reelChecks } = await import('./story.ts');
-  const good = `Format: Vertical 9:16, 15 s, 4 shots.
-Characters: MAYA: woman, 34, auburn bob, green scrubs. DEREK: man, 40, gray suit. Nobody else on screen.
-Scene: hospital hallway, night, cold blue light.
-Shot 1 (close-up, hook): Fixed camera. MAYA slams the folder down, says {You sold my mother's house.}
-Shot 2 (medium, conflict): Cut to DEREK, a slow smirk, says {It was mine to sell.}
-Shot 3 (close-up, twist): Slow push-in on the deed in MAYA's hand.
-Shot 4 (close-up, cliffhanger): The camera holds on DEREK's pale face.
-Style: cinematic HD. (low tense strings)
-Constraints: Keep it subtitle-free.`;
+  const good = `Create a 15-second cinematic realistic video.
+Use intense dramatic delivery and sharp micro-expressions. Keep acting restrained and realistic.
+
+Characters:
+- Maya Ross: 34, auburn bob, green eyes, green scrubs.
+- Derek Hale: 40, gray suit, gold watch.
+
+Location:
+Hospital lobby at night, cold blue light, staff watching.
+
+[0-3s] Medium shot. Maya slams a folder on the desk in front of Derek.
+Maya Ross: "You sold my mother's house."
+
+[3-6s] Close-up. Derek smirks.
+Derek Hale: "It was mine to sell."
+
+[6-8s] Close-up. Maya's fingers freeze on the folder.
+
+[8-11s] Low-angle slow-motion shot. Papers fly across the floor.
+
+[11-13s] Macro close-up. A signature on the deed.
+
+[13-15s] Tight close-up. Maya leans in.
+Maya Ross: "Then whose name is this?"`;
   const part = 'She stood up. "You sold my mother\'s house," I said.';
-  const ok = reelChecks({ hook: "You sold my mother's house.", caption: 'x '.repeat(500), prompt: good }, part, 4);
-  assert.deepEqual(ok, []);
-  const bad = reelChecks({ hook: 'Nobody says this', caption: 'x', prompt: '[SHOT 1 · 0.0–3.8 s] MAYA says {a} {b}\nShot 1 (x): {one} {two}' }, part, 4);
-  for (const k of ['Hook "Nobody', 'Caption', 'cần đúng 4', 'Characters:', 'ngoặc vuông', 'mốc giây', 'hơn 1 câu thoại']) assert.ok(bad.some((x) => x.includes(k)), k);
+  assert.deepEqual(reelChecks({ hook: "You sold my mother's house.", caption: 'x '.repeat(500), prompt: good }, part, 6), []);
+  const bad = reelChecks({ hook: 'Nobody says this', caption: 'x', prompt: 'Shot 1: Maya is dead.\n[0-3s] Wide shot. Nothing.' }, part, 6);
+  for (const k of ['Hook "Nobody', 'Caption', 'cần đúng 6', 'Characters:', 'Location:', 'dễ bị bộ lọc', 'dưới 2 câu thoại', 'chưa có câu thoại hook']) assert.ok(bad.some((x) => x.includes(k)), k);
 });

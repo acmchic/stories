@@ -8,13 +8,19 @@ export type ImageSpec = { kind: 'character' | 'shot' | 'cover_reel' | 'cover_blo
 const NO_TEXT = 'No text, no subtitles, no captions, no logos, no watermark.';
 const firstName = (c: Character) => c.name.split(/\s+/)[0];
 
-/** Reel prompt parts. New format: "Style: ..." / "Characters: ..." / "Shot 1 (close-up, hook): ...". Old: "[STYLE]", "[CONTINUITY]", "[SHOT 1 · ...]". */
+/**
+ * Reel prompt parts. Current format: "Characters:" / "Location:" blocks and "[0-3s] ..." beats (dialogue lines included).
+ * Older formats still parse: "Style:" / "Shot 1 (...):" and "[STYLE]" / "[CONTINUITY]" / "[SHOT 1 · ...]".
+ */
 export function parseReelPrompt(prompt: string) {
   const STOP = '(?=\\n(?:\\[|[A-Z][A-Za-z ]{1,20}(?: \\d+)?(?: \\([^)\\n]*\\))?:)|(?![\\s\\S]))';
-  const tag = (t: string, label: string) => prompt.match(new RegExp(`(?:\\[${t}\\]|^${label}:)\\s*([\\s\\S]*?)${STOP}`, 'm'))?.[1].trim() ?? '';
-  const shots: Shot[] = [...prompt.matchAll(new RegExp(`^(?:\\[SHOT\\s+(\\d+)([^\\]]*)\\]|Shot\\s+(\\d+)\\s*(?:\\(([^)\\n]*)\\))?:)\\s*([\\s\\S]*?)${STOP}`, 'gm'))]
-    .map((m) => ({ n: Number(m[1] ?? m[3]), meta: (m[2] ?? m[4] ?? '').replace(/^[\s·]+/, '').trim(), text: m[5].trim() }));
-  return { style: tag('STYLE', 'Style'), continuity: tag('CONTINUITY', 'Characters'), shots };
+  const tag = (t: string, label: string) => prompt.match(new RegExp(`(?:\\[${t}\\]|^${label}:)\\s*([\\s\\S]*?)${label === 'Characters' ? `(?=\\n\\s*\\n|${STOP.slice(3)}` : STOP}`, 'm'))?.[1].trim() ?? '';
+  const timed = [...prompt.matchAll(/^\[(\d+)\s*-\s*(\d+)\s*s\]\s*([\s\S]*?)(?=\n\s*\n|\n\[|\nRun 2|(?![\s\S]))/gm)];
+  const shots: Shot[] = timed.length
+    ? timed.map((m, i) => ({ n: i + 1, meta: `${m[1]}-${m[2]}s`, text: m[3].trim() }))
+    : [...prompt.matchAll(new RegExp(`^(?:\\[SHOT\\s+(\\d+)([^\\]]*)\\]|Shot\\s+(\\d+)\\s*(?:\\(([^)\\n]*)\\))?:)\\s*([\\s\\S]*?)${STOP}`, 'gm'))]
+      .map((m) => ({ n: Number(m[1] ?? m[3]), meta: (m[2] ?? m[4] ?? '').replace(/^[\s·]+/, '').trim(), text: m[5].trim() }));
+  return { style: tag('STYLE', 'Style') || tag('LOCATION', 'Location'), continuity: tag('CONTINUITY', 'Characters'), shots };
 }
 
 /** Characters named in a piece of text (first name match), max 4 (Gemini Flash takes up to 4 character references). */
