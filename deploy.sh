@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy production:
-#   blog → Cloudflare Workers (static assets) tại https://$BLOG_DOMAIN
-#   CMS  → chạy nền trên Mac này (launchd) + Cloudflare Tunnel tại https://$CMS_DOMAIN
+#   Mac:   blog → Cloudflare Workers tại https://$BLOG_DOMAIN; CMS → launchd + Cloudflare Tunnel tại https://$CMS_DOMAIN
+#   Linux: blog → nginx phục vụ blog/dist; CMS + worker → pm2, nginx proxy; SSL bằng certbot (chạy bằng root)
 #
 #   ./deploy.sh          deploy cả CMS và blog
 #   ./deploy.sh blog     chỉ build + đẩy blog
@@ -39,6 +39,7 @@ is_mac() { [ "$(uname)" = Darwin ]; }
 # ---------- launchd ----------
 # bootout returns before launchd has fully removed the job; bootstrapping too soon fails with "5: Input/output error".
 agent_stop() {
+  is_mac || { pm2 delete "stories-$1" >/dev/null 2>&1 || true; return 0; }
   local t="gui/$(id -u)/$LABEL.$1" i
   launchctl bootout "$t" 2>/dev/null || true
   for i in 1 2 3 4 5 6 7 8 9 10; do launchctl print "$t" >/dev/null 2>&1 || return 0; sleep 1; done
@@ -46,6 +47,12 @@ agent_stop() {
 # agent_start <name> <workdir> <program> [args...]  (env: AGENT_ENV="K=V K=V")
 agent_start() {
   local name="$1" dir="$2"; shift 2
+  if ! is_mac; then
+    agent_stop "$name"
+    (cd "$dir" && env PATH="$NODE_DIR:$PATH" ${AGENT_ENV:-} pm2 start "$1" --name "stories-$name" --interpreter none -- "${@:2}" >/dev/null)
+    pm2 save >/dev/null
+    ok "$name chạy nền (pm2 logs stories-$name)"; return
+  fi
   local plist="$AGENTS/$LABEL.$name.plist" args="" envs="" kv
   for a in "$@"; do args+="    <string>$a</string>"$'\n'; done
   for kv in PATH="$NODE_DIR:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" ${AGENT_ENV:-}; do
@@ -112,6 +119,7 @@ deploy_blog() {
   fi
   if [ -z "$(env_get "$B/.env" PUBLIC_ADSENSE_CLIENT)" ]; then warn "Chưa có PUBLIC_ADSENSE_CLIENT trong $B/.env: chưa hiện quảng cáo, ads.txt để trống."; fi
 
+  if is_mac; then
   cat > "$B/wrangler.jsonc" <<JSON
 // Sinh bởi deploy.sh. Blog tĩnh: Worker chỉ phục vụ file trong dist/ (không có code server).
 {
@@ -123,16 +131,16 @@ deploy_blog() {
 }
 JSON
   (cd "$B" && $WRANGLER whoami 2>/dev/null | grep -qi "logged in") || { warn "Đăng nhập Cloudflare (mở trình duyệt)..."; (cd "$B" && $WRANGLER login); }
+  fi
   rm -rf "$B/dist"
   (cd "$B" && npm run --silent seed && npm run --silent build) | grep -E "✓|⚠|✗|error|page\(s\) built" || true
   [ -f "$B/dist/index.html" ] || die "Build blog lỗi"
-  (cd "$B" && $WRANGLER deploy)
+  if is_mac; then (cd "$B" && $WRANGLER deploy); else setup_nginx; fi
   ok "blog đã lên https://$BLOG_DOMAIN"
 }
 
 # ---------- cms ----------
 deploy_cms() {
-  is_mac || die "CMS prod được thiết kế chạy trên Mac (launchd)."
   local C="$PROD_DIR/cms"
   say "CMS → https://$CMS_DOMAIN (Mac này, cổng nội bộ $CMS_PROD_PORT)"
   [ -f "$C/.env" ] || cp "$C/.env.example" "$C/.env"
@@ -142,7 +150,7 @@ deploy_cms() {
   env_set "$C/.env" BLOG_DIR ../blog
   env_set "$C/.env" BLOG_ENV live
   env_set "$C/.env" BLOG_URL_LIVE "https://$BLOG_DOMAIN"
-  env_set "$C/.env" BLOG_DEPLOY_CMD "$WRANGLER deploy"
+  if is_mac; then env_set "$C/.env" BLOG_DEPLOY_CMD "$WRANGLER deploy"; else env_set "$C/.env" BLOG_DEPLOY_CMD ""; fi
   local cl; cl="$(env_get "$C/.env" CLAUDE_BIN)"; cl="${cl:-claude}"
   command -v "$cl" >/dev/null 2>&1 || [ -x "$cl" ] || warn "Không thấy Claude Code ($cl): CMS sẽ không viết truyện được. Đặt CLAUDE_BIN trong $C/.env."
 
@@ -156,7 +164,41 @@ deploy_cms() {
   fi
   for i in $(seq 1 20); do curl -fsS -o /dev/null "http://127.0.0.1:$CMS_PROD_PORT/login" && break; sleep 1; done
   curl -fsS -o /dev/null "http://127.0.0.1:$CMS_PROD_PORT/login" && ok "CMS trả lời tại 127.0.0.1:$CMS_PROD_PORT" || die "CMS không lên, xem $LOGS/cms.log"
-  setup_tunnel
+  if is_mac; then setup_tunnel; else setup_nginx; fi
+}
+
+# Linux: one nginx file for both domains. Written once; certbot then adds SSL to it, so later deploys leave it alone.
+setup_nginx() {
+  local conf=/etc/nginx/conf.d/stories.conf
+  if [ ! -f "$conf" ]; then
+    say "nginx $BLOG_DOMAIN + $CMS_DOMAIN"
+    cat > "$conf" <<NGINX
+server {
+  listen 80;
+  server_name $BLOG_DOMAIN;
+  root $PROD_DIR/blog/dist;
+  error_page 404 /404.html;
+  location / { try_files \$uri \$uri/ =404; }
+}
+server {
+  listen 80;
+  server_name $CMS_DOMAIN;
+  client_max_body_size 50m;
+  location / {
+    proxy_pass http://127.0.0.1:$CMS_PROD_PORT;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_read_timeout 900s;
+  }
+}
+NGINX
+    nginx -t && systemctl reload nginx || { rm -f "$conf"; die "nginx config lỗi"; }
+  fi
+  grep -q ssl_certificate "$conf" && return 0
+  certbot --nginx --non-interactive --agree-tos --redirect -d "$BLOG_DOMAIN" -d "$CMS_DOMAIN" \
+    && ok "SSL đã cấp" || warn "certbot lỗi: kiểm tra DNS $BLOG_DOMAIN/$CMS_DOMAIN trỏ về server (Cloudflare để DNS only khi cấp lần đầu) rồi chạy lại."
 }
 
 setup_tunnel() {
@@ -185,7 +227,7 @@ YML
 }
 
 status() {
-  launchctl list | grep "$LABEL" || echo "  (không có dịch vụ nào đang chạy)"
+  if ! is_mac; then pm2 ls | grep stories- || echo "  (không có dịch vụ nào đang chạy)"; else launchctl list | grep "$LABEL" || echo "  (không có dịch vụ nào đang chạy)"; fi
   for u in "http://127.0.0.1:$CMS_PROD_PORT/login" "https://$CMS_DOMAIN/login" "https://$BLOG_DOMAIN/"; do
     printf '  %-45s %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$u" || echo lỗi)"
   done
