@@ -4,5 +4,5 @@ description: "Grandpa left his whole fortune to the quiet granddaughter everyone
 genre: "Inheritance Drama"
 cover: ../../assets/covers/the-inheritance-letter.webp
 parts: 8
-publishedAt: 2026-12-01
+publishedAt: 2026-12-03
 ---
