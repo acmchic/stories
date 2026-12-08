@@ -141,4 +141,5 @@ Lawn.
 Dale Ashford: "Where did that money come from?"`;
   assert.ok(reelChecks({ hook: '', caption: '', prompt: p }, '', 1).some((x) => x.includes('Dale và Grant')));
   assert.ok(!reelChecks({ hook: '', caption: '', prompt: p.replace('Tight close-up', 'Medium two-shot') }, '', 1).some((x) => x.includes('Dale và Grant')));
+  assert.ok(!reelChecks({ hook: '', caption: '', prompt: p.replace("Dale's eyes lock on Grant; Grant's smile vanishes.", "Dale's breath catches; Grant's blurred shoulder in the foreground.") }, '', 1).some((x) => x.includes('Dale và Grant')));
 });

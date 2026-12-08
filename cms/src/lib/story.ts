@@ -234,7 +234,9 @@ export function reelChecks(r: { hook: string; caption: string; prompt: string },
   beats.forEach((b, i) => {
     if (!/close-up|macro/i.test(b[3].split('.')[0])) return;
     const action = b[3] + b[4].replace(/^[A-Z][\w .'-]{0,40}:\s*"[^"]*"/gm, '');
-    const inShot = names.filter((n) => new RegExp(`\\b${n}\\b`).test(action));
+    // A listener as a blurred shoulder in the foreground is fine (that is the recommended framing).
+    const clauses = action.split(/[;,.]/).filter((c) => !/blurred|shoulder|foreground|out of focus|off-screen/i.test(c));
+    const inShot = names.filter((n) => clauses.some((c) => new RegExp(`\\b${n}\\b`).test(c)));
     if (inShot.length > 1) out.push(`Nhịp [${b[1]}-${b[2]}s] là cận cảnh nhưng có ${inShot.join(' và ')}: dễ bị dính 2 mặt vào nhau, dùng Medium two-shot / Over-the-shoulder hoặc chỉ 1 người.`);
   });
   if (beats[0] && !/:\s*"/.test(beats[0][4])) out.push('Nhịp [0-3s] chưa có câu thoại hook.');
