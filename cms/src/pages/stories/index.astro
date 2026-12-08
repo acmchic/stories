@@ -3,15 +3,21 @@ import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import { all } from '../../lib/db.ts';
 import { storyStatus } from '../../lib/reels.ts';
-import { deleteAllStories } from '../../lib/purge.ts';
+import { deleteAllStories, deleteStories } from '../../lib/purge.ts';
 
 let error = '', ok = Astro.url.searchParams.get('ok') === 'deleted' ? 'Đã xoá truyện và mọi thứ liên quan.' : '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   ok = '';
   try {
-    if (f.get('action') !== 'truncate' || String(f.get('confirm')).trim().toUpperCase() !== 'XOA') throw new Error('Chưa xác nhận. Gõ XOA để xoá tất cả.');
-    ok = `Đã xoá ${await deleteAllStories()} truyện cùng reel, prompt, ảnh, file và bài trên blog.`;
+    if (f.get('action') === 'delete-selected') {
+      const ids = f.getAll('id').map(Number);
+      if (!ids.length) throw new Error('Chưa chọn truyện nào.');
+      ok = `Đã xoá ${await deleteStories(ids)} truyện cùng reel, prompt, ảnh, file và bài trên blog.`;
+    } else {
+      if (f.get('action') !== 'truncate' || String(f.get('confirm')).trim().toUpperCase() !== 'XOA') throw new Error('Chưa xác nhận. Gõ XOA để xoá tất cả.');
+      ok = `Đã xoá ${await deleteAllStories()} truyện cùng reel, prompt, ảnh, file và bài trên blog.`;
+    }
   } catch (e: any) { error = e.message; }
 }
 
@@ -40,15 +46,20 @@ const n = (x: number) => Number(x || 0).toLocaleString('en-US');
       <form class="row nowrap" style="max-width:360px;width:100%">
         <input name="q" value={q} class="input" placeholder="Tìm theo tên hoặc thể loại…" />
       </form>
+      <form id="bulk" method="post" onsubmit="const n = document.querySelectorAll('input[form=bulk][name=id]:checked').length; return n > 0 && confirm(`Xoá ${n} truyện đã chọn cùng reel, prompt, ảnh, file và bài trên blog? Không hoàn tác được.`);">
+        <input type="hidden" name="action" value="delete-selected" />
+        <button id="bulk-btn" class="btn btn-sm btn-ghost btn-danger" disabled data-wait="Đang xoá…"><Icon name="trash" /> Xoá đã chọn (<span id="bulk-n">0</span>)</button>
+      </form>
     </div>
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Truyện</th><th>Trạng thái</th><th class="num">Reel</th><th class="num">Thắng</th><th class="num">View</th></tr></thead>
+        <thead><tr><th style="width:1%"><input type="checkbox" id="bulk-all" title="Chọn tất cả" aria-label="Chọn tất cả" /></th><th>Truyện</th><th>Trạng thái</th><th class="num">Reel</th><th class="num">Thắng</th><th class="num">View</th></tr></thead>
         <tbody>
           {stories.map((s) => {
             const [label, color] = storyStatus(s, JSON.parse(s.statuses || '[]').map((status: string) => ({ status })));
             return (
               <tr>
+                <td><input type="checkbox" form="bulk" name="id" value={s.id} aria-label={`Chọn ${s.title}`} /></td>
                 <td><a href={`/stories/${s.id}`} class="strong" style="color:inherit">{s.title}</a><div class="small faint">{s.genre} · {s.created_at.slice(0, 10)}</div></td>
                 <td><span class={`badge dot b-${color}`}>{label}</span></td>
                 <td class="num">{s.reels}</td>
@@ -57,9 +68,21 @@ const n = (x: number) => Number(x || 0).toLocaleString('en-US');
               </tr>
             );
           })}
-          {!stories.length && <tr><td colspan="5" class="muted">Không có truyện nào.</td></tr>}
+          {!stories.length && <tr><td colspan="6" class="muted">Không có truyện nào.</td></tr>}
         </tbody>
       </table>
     </div>
   </section>
+  <script>
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>('input[form=bulk][name=id]')];
+    const all = document.getElementById('bulk-all') as HTMLInputElement | null;
+    const sync = () => {
+      const n = boxes().filter((b) => b.checked).length;
+      document.getElementById('bulk-n')!.textContent = String(n);
+      (document.getElementById('bulk-btn') as HTMLButtonElement).disabled = !n;
+      if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
+    };
+    all?.addEventListener('change', () => { boxes().forEach((b) => (b.checked = all.checked)); sync(); });
+    boxes().forEach((b) => b.addEventListener('change', sync));
+  </script>
 </Layout>

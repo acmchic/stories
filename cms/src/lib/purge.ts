@@ -43,23 +43,31 @@ async function removeFiles(files: string[], jobIds: number[]) {
   for (const j of jobIds) await fs.rm(path.join(data, 'source-jobs', String(j)), { recursive: true, force: true });
 }
 
-/** Delete one story and everything related to it. */
-export async function deleteStory(id: number) {
-  const s = one('SELECT slug, cover FROM stories WHERE id = ?', id);
-  if (!s) return;
-  if (one(`SELECT 1 FROM jobs WHERE story_id = ? AND ${BUSY}`, id)) throw new Error('Truyện này đang có việc chạy (viết/biên tập). Đợi xong rồi xoá.');
-  const files = [s.cover, ...all("SELECT file FROM images WHERE story_id = ? AND file != ''", id).map((i) => i.file)].filter(Boolean);
-  const jobIds = all('SELECT id FROM jobs WHERE story_id = ?', id).map((j) => j.id);
+/** Delete stories and everything related to them. Blog rebuild and VACUUM run once for the whole batch. */
+export async function deleteStories(ids: number[]) {
+  ids = [...new Set(ids.filter((x) => Number.isInteger(x) && x > 0))];
+  if (!ids.length) return 0;
+  const q = ids.map(() => '?').join(',');
+  const stories = all(`SELECT id, slug, cover FROM stories WHERE id IN (${q})`, ...ids);
+  if (!stories.length) return 0;
+  const busy = one(`SELECT s.title FROM jobs j JOIN stories s ON s.id = j.story_id WHERE j.story_id IN (${q}) AND j.${BUSY}`, ...ids);
+  if (busy) throw new Error(`Truyện “${busy.title}” đang có việc chạy (viết/biên tập). Đợi xong rồi xoá.`);
+  const files = [...stories.map((s) => s.cover), ...all(`SELECT file FROM images WHERE story_id IN (${q}) AND file != ''`, ...ids).map((i) => i.file)].filter(Boolean);
+  const jobIds = all(`SELECT id FROM jobs WHERE story_id IN (${q})`, ...ids).map((j) => j.id);
   db.exec('BEGIN');
   try {
-    db.prepare('DELETE FROM jobs WHERE story_id = ?').run(id);
-    db.prepare('DELETE FROM stories WHERE id = ?').run(id); // reels + images go with it (ON DELETE CASCADE)
+    db.prepare(`DELETE FROM jobs WHERE story_id IN (${q})`).run(...ids);
+    db.prepare(`DELETE FROM stories WHERE id IN (${q})`).run(...ids); // reels + images go with it (ON DELETE CASCADE)
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   await removeFiles(files, jobIds);
-  await removeFromBlog([s.slug]);
+  await removeFromBlog(stories.map((s) => s.slug));
   db.exec('VACUUM');
+  return stories.length;
 }
+
+/** Delete one story and everything related to it. */
+export const deleteStory = (id: number) => deleteStories([id]);
 
 /** Delete every story, reel, image, job and their files. Pages, workers, hook rules and settings stay. */
 export async function deleteAllStories() {
