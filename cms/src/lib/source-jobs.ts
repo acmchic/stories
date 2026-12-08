@@ -1,6 +1,6 @@
 import { one, run, db } from './db.ts';
 import { readSource } from './source-reader.ts';
-import { facebookUrl, referenceText, type SourceEvidence } from './source-contract.ts';
+import { facebookUrl, publicUrl, referenceText, type SourceEvidence } from './source-contract.ts';
 import { writeStory } from './pipeline.ts';
 import { autoImages } from './images.ts';
 import { parseClaude, splitParts } from './story.ts';
@@ -8,7 +8,7 @@ import { addReels, uniqueSlug } from './reels.ts';
 import type { StoryInput } from './jobs.ts';
 
 export function enqueueSourceStory(input: StoryInput) {
-  input = { ...input, source_url: facebookUrl(input.source_url), source: '' };
+  input = { ...input, source_url: facebookUrl(input.source_url), blog_url: input.blog_url ? publicUrl(input.blog_url) : '', source: '' };
   if (!Number.isInteger(input.parts) || input.parts < 1 || input.parts > 20 || !Number.isInteger(input.words) || input.words < 200 || input.words > 3000) throw new Error('Số chương hoặc giới hạn từ không hợp lệ');
   const result = run("INSERT INTO jobs (kind, input_json, status, stage) VALUES ('source-story', ?, 'queued', 'Chờ worker')", JSON.stringify(input));
   return Number(result.lastInsertRowid);
@@ -28,7 +28,7 @@ export async function processSourceJob(j: any) {
   try {
     if (!evidence || evidence.status !== 'ok') {
       stage('Sonnet đang đọc caption, link truyện và comment');
-      evidence = await readSource(j.id, input.source_url);
+      evidence = await readSource(j.id, input.source_url, input.blog_url);
       run('UPDATE jobs SET source_json = ?, cost_usd = ? WHERE id = ?', JSON.stringify(evidence), evidence.cost ?? null, j.id);
     }
     if (evidence.status !== 'ok') {

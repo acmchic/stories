@@ -7,6 +7,7 @@ import { splitParts } from '../../lib/story.ts';
 import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
 import { startReelsJob, startCastJob, startReviewJob } from '../../lib/jobs.ts';
 import { planImages, generate, uploadImage, imagesOf, mediaUrl, imageProvider, castOf } from '../../lib/images.ts';
+import { deleteStory } from '../../lib/purge.ts';
 import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
 
 const id = Number(Astro.params.id);
@@ -84,6 +85,9 @@ if (Astro.request.method === 'POST') {
         ok = s.exported_at ? 'Đã đặt làm ảnh bìa blog. Bấm “Cập nhật blog” để thay ảnh trên blog.' : 'Đã đặt làm ảnh bìa blog.';
         break;
       }
+      case 'delete-story':
+        await deleteStory(id);
+        return Astro.redirect('/stories?ok=deleted');
       case 'delete-reel':
         run('DELETE FROM reels WHERE id = ? AND story_id = ?', Number(g('reel')), id);
         ok = 'Đã xóa reel.';
@@ -107,6 +111,8 @@ const review = s.review_json ? JSON.parse(s.review_json) : null;
 const cast = castOf(s);
 const images = imagesOf(id);
 const prov = imageProvider();
+// Extra tools (character sheets, images, reels for later parts) stay hidden unless CMS_ADVANCED=1: the default flow is 1 story → 1 reel.
+const advanced = process.env.CMS_ADVANCED === '1';
 const storyImgs = images.filter((i) => !i.reel_id);
 const reelImgs = (rid: number) => images.filter((i) => i.reel_id === rid);
 const busy = images.some((i) => i.status === 'running');
@@ -114,6 +120,10 @@ const KIND: Record<string, string> = { character: 'Nhân vật', shot: 'Shot', c
 const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'adsense', 'originality', 'style'];
 ---
 <Layout title={s.title} pretitle={`Truyện · ${s.genre}`}>
+  <form slot="actions" method="post" onsubmit="return confirm('Xoá truyện này cùng reel, prompt, ảnh, file và bài trên blog? Không hoàn tác được.')">
+    <input type="hidden" name="action" value="delete-story" />
+    <button class="btn btn-ghost btn-danger" data-wait="Đang xoá…" title="Xoá truyện và mọi thứ liên quan"><Icon name="trash" /> Xoá</button>
+  </form>
   <form slot="actions" method="post">
     <input type="hidden" name="action" value="publish" />
     <button class="btn btn-primary" disabled={!parts.length} data-wait="Đang đăng…"><Icon name="upload" /> {s.exported_at ? 'Cập nhật blog' : 'Duyệt + đăng lên blog'}</button>
@@ -155,7 +165,7 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
       ) : <div class="card-body muted">Chưa có báo cáo. Truyện viết mới sẽ tự có; truyện cũ bấm “Biên tập” để Claude kiểm logic, mốc thời gian, tiêu đề, AdSense và tự sửa lỗi nhỏ.</div>}
     </section>
 
-    <section class="card">
+    {advanced && <section class="card">
       <div class="card-head">
         <h3 style="white-space:nowrap"><Icon name="photo" /> Nhân vật &amp; ảnh</h3>
         <span class="small faint" style="text-align:right">{prov.key ? `Model ảnh: ${prov.name} · ${prov.model}` : 'Chưa có key model ảnh: copy prompt sang Gemini/ChatGPT rồi tải ảnh lên'}</span>
@@ -174,7 +184,7 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
         {storyImgs.length > 0 && <div class="gallery">{storyImgs.map((im) => <ImageTile im={im} />)}</div>}
         <div class="hint">Thứ tự nên làm: ảnh nhân vật trước (giữ mặt cố định), rồi “Khung hình + bìa” trong từng reel. Khung hình dùng ảnh nhân vật làm tham chiếu; đưa các ảnh này vào Muse/CapCut/Seedance làm ảnh đầu cho từng shot.</div>
       </div>
-    </section>
+    </section>}
 
     <section class="card">
       <div class="card-head">
@@ -184,13 +194,13 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
           <a class="btn btn-sm" href="/stories/new?tab=paste"><Icon name="plus" /> Dán reel</a>
         </div>
       </div>
-      <form method="post" class="card-body row" style="border-bottom:1px solid var(--border)">
+      {advanced && <form method="post" class="card-body row" style="border-bottom:1px solid var(--border)">
         <input type="hidden" name="action" value="write-reels" />
         <span class="small muted">Nhờ Claude viết 3 reel mới cho</span>
         <select name="part" class="select input-sm" style="width:auto">{parts.map((p) => <option value={p.n} selected={p.n === Math.min(2, parts.length)}>Part {p.n}: {p.title}</option>)}</select>
         <input name="notes" class="input input-sm grow" placeholder="Ghi chú thêm (tuỳ chọn)" style="min-width:160px" />
         <button class="btn btn-sm btn-primary" disabled={!parts.length} data-wait="Đang gửi…"><Icon name="sparkles" /> Viết reel</button>
-      </form>
+      </form>}
       <div class="card-body" style="border-bottom:1px solid var(--border)">
         <label class="label">Comment đầu tiên (link Part 1)</label>
         <div class="input-group">
@@ -219,18 +229,22 @@ const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'ad
                   <summary>Caption, ảnh bìa, prompt</summary>
                   <div class="copybox mt-2">
                     <div class="cover-text">{r.cover_text}</div>
-                    <div class="pre mt-2">{r.caption}</div>
-                    <div class="pre mono muted mt-2">{r.prompt}</div>
+                    <div class="pre mt-2" id={`cap${r.id}`}>{r.caption}</div>
+                    <div class="pre mono muted mt-2" id={`pr${r.id}`}>{r.prompt}</div>
                   </div>
                 </details>
-                {cast.length > 0 && (
+                <div class="row mt-2" style="gap:6px">
+                  <button type="button" class="btn btn-sm btn-primary" data-copy={`#pr${r.id}`}><Icon name="copy" /> Copy prompt video</button>
+                  <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy caption</button>
+                </div>
+                {advanced && cast.length > 0 && (
                   <form method="post" class="mt-2">
                     <input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="reel" /><input type="hidden" name="reel" value={r.id} />
                     {prov.key && <input type="hidden" name="generate" value="1" />}
                     <button class="btn btn-sm" disabled={busy}><Icon name="photo" /> {prov.key ? 'Tạo khung hình + bìa' : 'Prompt khung hình + bìa'}</button>
                   </form>
                 )}
-                {reelImgs(r.id).length > 0 && <div class="gallery mt-2">{reelImgs(r.id).map((im) => <ImageTile im={im} />)}</div>}
+                {advanced && reelImgs(r.id).length > 0 && <div class="gallery mt-2">{reelImgs(r.id).map((im) => <ImageTile im={im} />)}</div>}
               </div>
               <form method="post" class="assign">
                 <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />

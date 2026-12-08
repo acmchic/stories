@@ -13,6 +13,7 @@ const nav = user?.role === 'worker'
       ['/stories/new', 'Viết truyện mới', 'sparkles'],
       ['/stories', 'Truyện', 'book'],
       ['/me', 'Việc của worker', 'list-check'],
+      ['/hooks', 'Hook', 'template'],
       ['/pages', 'Pages & báo cáo', 'users'],
     ];
 const active = (h: string) =>
@@ -75,7 +76,11 @@ const active = (h: string) =>
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]');
       if (!b) return;
       const el = document.querySelector<HTMLElement & { value?: string }>(b.dataset.copy!)!;
-      navigator.clipboard.writeText(el.value ?? el.innerText);
+      // innerText is empty for text inside a closed <details>; fall back to textContent.
+      const text = el.value ?? (el.innerText.trim() ? el.innerText : el.textContent ?? '');
+      (navigator.clipboard?.writeText(text) ?? Promise.reject()).catch(() => {
+        const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+      });
       const html = b.innerHTML;
       b.classList.add('copied');
       b.textContent = 'Đã copy ✓';
@@ -85,7 +90,7 @@ const active = (h: string) =>
     // Slow forms (blog build): disable the button and show progress text
     document.addEventListener('submit', (e) => {
       const b = (e as SubmitEvent).submitter as HTMLButtonElement | null;
-      if (b?.dataset.wait) setTimeout(() => { b.disabled = true; b.textContent = b.dataset.wait!; });
+      if (b?.dataset.wait && !e.defaultPrevented) setTimeout(() => { b.disabled = true; b.textContent = b.dataset.wait!; });
     });
   </script>
 </body>

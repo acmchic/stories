@@ -173,6 +173,9 @@ export function storyChecks(s: { title: string; body: string }, o: { parts: numb
     if (w > o.words) out.push(`Part ${p.n} dài ${w} từ (giới hạn ${o.words}).`);
     if (p.n === 1 && w > 1000) out.push(`Part 1 dài ${w} từ: người từ reel sang cần vào cảnh chính nhanh (nên 600–900).`);
   }
+  const tells = [/—/g, /it'?s not just\b/gi, /little did (i|we|she|he) know/gi, /a testament to/gi, /breath i didn'?t know/gi, /something shifted/gi];
+  const tellHits = tells.reduce((n, r) => n + (s.body.match(r)?.length ?? 0), 0);
+  if (tellHits >= 3) out.push(`Có ${tellHits} dấu hiệu văn AI (gạch ngang dài, "It's not just", "little did I know"...): nên sửa cho giống người viết.`);
   if (o.source) {
     const r = overlap(s.body, o.source);
     if (r > 0.02) out.push(`${Math.round(r * 100)}% cụm 8 từ trùng với truyện nguồn: có đoạn bị chép.`);

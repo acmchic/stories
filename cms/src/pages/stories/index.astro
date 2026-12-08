@@ -3,6 +3,17 @@ import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import { all } from '../../lib/db.ts';
 import { storyStatus } from '../../lib/reels.ts';
+import { deleteAllStories } from '../../lib/purge.ts';
+
+let error = '', ok = Astro.url.searchParams.get('ok') === 'deleted' ? 'Đã xoá truyện và mọi thứ liên quan.' : '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  ok = '';
+  try {
+    if (f.get('action') !== 'truncate' || String(f.get('confirm')).trim().toUpperCase() !== 'XOA') throw new Error('Chưa xác nhận. Gõ XOA để xoá tất cả.');
+    ok = `Đã xoá ${await deleteAllStories()} truyện cùng reel, prompt, ảnh, file và bài trên blog.`;
+  } catch (e: any) { error = e.message; }
+}
 
 const q = Astro.url.searchParams.get('q')?.trim() ?? '';
 const stories = all(`
@@ -15,7 +26,15 @@ const stories = all(`
 const n = (x: number) => Number(x || 0).toLocaleString('en-US');
 ---
 <Layout title="Truyện" pretitle={`${stories.length} truyện`}>
+  {stories.length > 0 && !q && (
+    <form slot="actions" method="post" onsubmit="const v = prompt('Xoá TẤT CẢ truyện, reel, prompt, ảnh, file và bài trên blog. Không hoàn tác được.\nGõ XOA để xác nhận:'); if (!v) return false; this.confirm.value = v; return true;">
+      <input type="hidden" name="action" value="truncate" /><input type="hidden" name="confirm" />
+      <button class="btn btn-ghost btn-danger" data-wait="Đang xoá…"><Icon name="trash" /> Xoá tất cả</button>
+    </form>
+  )}
   <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="sparkles" /> Viết truyện mới</a>
+  {error && <div class="alert alert-err">{error}</div>}
+  {ok && <div class="alert alert-ok">{ok}</div>}
   <section class="card">
     <div class="card-head">
       <form class="row nowrap" style="max-width:360px;width:100%">

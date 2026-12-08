@@ -1,13 +1,13 @@
 // Background writing jobs: Claude Code writes, the CMS saves the result as a draft story and/or reels.
 import { one, run } from './db.ts';
 import { runClaude } from './claude.ts';
-import { SYSTEM, reelsPrompt, CAST_SCHEMA, castPrompt } from './prompts.ts';
+import { system, reelsPrompt, CAST_SCHEMA, castPrompt } from './prompts.ts';
 import { writeStory, reviewStory } from './pipeline.ts';
 import { parseClaude, splitParts } from './story.ts';
 import { addReels, uniqueSlug } from './reels.ts';
 import { autoImages } from './images.ts';
 
-export type StoryInput = { source: string; source_url: string; parts: number; words: number; genre: string; notes: string; model: string };
+export type StoryInput = { source: string; source_url: string; blog_url?: string; parts: number; words: number; genre: string; notes: string; model: string };
 
 function finish(id: number, fn: () => Promise<{ text: string; cost?: number; storyId?: number }>) {
   fn().then(
@@ -39,7 +39,7 @@ export function startStoryJob(v: StoryInput) {
   const id = Number(run("INSERT INTO jobs (kind, input_json) VALUES ('story', ?)", JSON.stringify(v)).lastInsertRowid);
   const stage = (x: string) => run('UPDATE jobs SET stage = ? WHERE id = ?', x, id);
   finish(id, async () => {
-    const r = await writeStory({ ...v, model: v.model || undefined }, stage);
+    const r = await writeStory({ ...v, model: v.model || undefined, reels: 1 }, stage);
     run('UPDATE jobs SET outline_json = ? WHERE id = ?', JSON.stringify(r.outline), id);
     const storyId = await save(id, r.text, v.source_url, r);
     const n = autoImages(storyId);
@@ -55,7 +55,7 @@ export function startCastJob(storyId: number) {
   const reel = one("SELECT prompt FROM reels WHERE story_id = ? AND prompt != '' ORDER BY part, variant LIMIT 1", storyId);
   const id = Number(run("INSERT INTO jobs (kind, story_id, input_json, stage) VALUES ('cast', ?, '{}', 'Claude lập hồ sơ nhân vật')", storyId).lastInsertRowid);
   finish(id, async () => {
-    const r = await runClaude(castPrompt({ title: s.title, body: s.body, reelPrompt: reel?.prompt }), SYSTEM, 8 * 60_000, 'sonnet', undefined, CAST_SCHEMA);
+    const r = await runClaude(castPrompt({ title: s.title, body: s.body, reelPrompt: reel?.prompt }), system(), 8 * 60_000, 'sonnet', undefined, CAST_SCHEMA);
     const cur = s.outline_json ? JSON.parse(s.outline_json) : {};
     run('UPDATE stories SET outline_json = ? WHERE id = ?', JSON.stringify({ ...cur, ...JSON.parse(r.text) }), storyId);
     return r;
@@ -84,7 +84,7 @@ export function startReelsJob(storyId: number, part: number, notes: string, mode
   if (!p) throw new Error(`Truyện không có Part ${part}`);
   const id = Number(run("INSERT INTO jobs (kind, story_id, input_json) VALUES ('reels', ?, ?)", storyId, JSON.stringify({ part, notes })).lastInsertRowid);
   finish(id, async () => {
-    const r = await runClaude(reelsPrompt({ title: s.title, slug: s.slug, part, partTitle: p.title, text: p.text, notes }), SYSTEM, 10 * 60_000, model || undefined);
+    const r = await runClaude(reelsPrompt({ title: s.title, slug: s.slug, part, partTitle: p.title, text: p.text, notes }), system(), 10 * 60_000, model || undefined);
     await save(id, r.text);
     return r;
   });
