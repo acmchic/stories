@@ -142,7 +142,7 @@ JSON
 # ---------- cms ----------
 deploy_cms() {
   local C="$PROD_DIR/cms"
-  say "CMS → https://$CMS_DOMAIN (Mac này, cổng nội bộ $CMS_PROD_PORT)"
+  say "CMS → https://$CMS_DOMAIN (cổng nội bộ $CMS_PROD_PORT)"
   [ -f "$C/.env" ] || cp "$C/.env.example" "$C/.env"
   local pw; pw="$(env_get "$C/.env" ADMIN_PASSWORD)"
   { [ -z "$pw" ] || [ "$pw" = change-me ]; } && die "Đặt ADMIN_PASSWORD mạnh trong $C/.env rồi chạy lại (CMS sẽ mở ra Internet)."
@@ -246,5 +246,5 @@ esac
 
 say "Xong"
 echo "  Blog: https://$BLOG_DOMAIN"
-echo "  CMS : https://$CMS_DOMAIN   (bản prod ở $PROD_DIR, log ở $LOGS)"
+echo "  CMS : https://$CMS_DOMAIN   (bản prod ở $PROD_DIR, log: launchd $LOGS / pm2 logs)"
 echo "  Truyện duyệt trên CMS prod sẽ tự build + đẩy blog (BLOG_ENV=live)."
