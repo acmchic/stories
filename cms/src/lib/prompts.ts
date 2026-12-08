@@ -48,7 +48,7 @@ const BEATS = [
   ['3-6s', 'a reaction that escalates: another person answers, moves or blocks'],
   ['6-8s', 'the turn: a short line or a reaction close-up showing something is badly wrong'],
   ['8-11s', 'the peak: the biggest moment Part 1 itself has, often in slow motion, built only from people, actions and objects already in Part 1 (someone stepping between two people, standing up, a crowd going silent, a door flung open); never a new prop or a new event'],
-  ['11-13s', 'silent insert or macro close-up on a hand or an object already in Part 1 that hints at its ONE secret (a hand on a belly, a ring, a key, a photo seen from the back), no engraving or writing; if Part 1 has no such object, a close-up of the accused person\'s hands or face'],
+  ['11-13s', 'silent insert or macro close-up on a hand or an object already in Part 1 that hints at its ONE secret (whatever this story has: e.g. a ring, a key, a photo seen from the back, a hand on a sleeve), no engraving or writing; if Part 1 has no such object, a close-up of the wronged person\'s hands or face'],
   ['13-15s', 'tight close-up on the ONE person who speaks the final line (the listener at most a blurred shoulder in the foreground): a short question or threat under 10 words that opens a mystery, never an explanation'],
 ] as const;
 export const shotCount = (sec: ReelSeconds) => (sec === 30 ? 12 : 6);
@@ -65,7 +65,7 @@ const videoRules = (sec: ReelSeconds) => `How to write the video prompt (this ex
 - ${sec === 30 ? 'Two 15-second runs (Seedance makes at most 15 s per run). Run 1 ends on a smaller cliffhanger; run 2 continues from it in the same place and ends on the big one. Each run has the six beats below.' : 'One 15-second run with exactly the six beats below.'}
 - The six beats, with these timing tags: ${BEATS.map(([t, d]) => `[${t}] ${d}`).join('; ')}.
 - The first 3 seconds decide if people keep watching: the hook line in [0-3s] must make the stakes clear to a stranger at once (who threatens, accuses, reveals or vows what), spoken while something physical is happening.
-- Follow the scene, don't invent: the reel retells the opening scene of the part with its own people, actions, objects and lines, in the same order. Never add a prop, a secret, a twist or an event that is not in that scene. One secret per reel: the one this scene raises; later twists (a dead relative alive, a hidden child, a forged paper) stay out even if the title promises them.
+- Follow the scene, don't invent: the reel retells the opening scene of the part with its own people, actions, objects and lines, in the same order. Never add a prop, a secret, a twist or an event that is not in that scene. One secret per reel: the one this scene raises; any reveal the story saves for later parts stays out, even if the title promises it.
 - Show, don't explain: choose the most visual, physical moment of the part. Never put backstory, business, money or legal details the viewer does not know yet into a line. The powerful person or the secret is seen on screen (a face, an object), never only a voice on the phone.
 - Dialogue: on its own line under the beat as Full Name: "line". 3-5 lines in the run, each under 12 words, plain spoken English.
 - Camera: start each beat with the shot type and mix them (Medium shot, Close-up, Tracking shot, Low-angle slow-motion shot, Insert shot, Macro close-up, Over-the-shoulder shot, Medium two-shot, Dynamic steadicam shot). At least one slow-motion moment and one moving camera.
@@ -185,8 +185,8 @@ export const OUTLINE_SCHEMA = {
       open_threads: str('at the end of this part: secrets still unresolved, who knows what, what the reader suspects; the next part must pick these up') } } },
     setups: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['setup', 'payoff'], properties: {
       setup: str('a detail planted early (Part N)'), payoff: str('where and how it pays off (Part M)') } } },
-    reference_scene: str('the reference\'s central scene as a skeleton, one line: who attacks or accuses whom, of what, in front of whom; who stands up for the victim; what is revealed; how the powerful person reacts (empty if there is no reference)'),
-    reel_scene: str('the opening scene of Part 1, which the reel shows: the same skeleton as reference_scene (same kind of accusation, defender, reveal and reaction from the powerful person) with new names, place, occasion and props; one place, at most 3 people in focus, and only ONE secret (the one this scene raises)'),
+    reference_scene: str('the reference\'s central scene reduced to its roles and moves, whatever its genre, in one line: who wrongs or confronts whom and how (an accusation, a humiliation, a threat, a betrayal, a rescue...), who is watching, what or who turns the moment, what comes out, and how the key character reacts; work it out from THIS reference, never assume a fixed pattern (empty if there is no reference)'),
+    reel_scene: str('the opening scene of Part 1, which the reel shows: the same roles and moves as reference_scene, in the same order with new names, place, occasion and props; one place, at most 3 people in focus, and only ONE secret (the one this scene raises)'),
     hook_line: str('the reel\'s first spoken line and a line spoken in Part 1, max 12 words, no job titles or legal terms that need context: a stranger instantly gets WHO did WHAT to WHOM, shock in the first 5 words, ties to the title promise'),
     reel_last_line: str('the line that ends the reel and is spoken in Part 1: a short question or threat under 10 words that opens a mystery, with no backstory, business or money details'),
   },
@@ -204,10 +204,10 @@ First fill formula (every slot: the reference's, then the new story's of the sam
 New names, places, evidence, twists and ending. The narrator speaks in first person.
 ${ENGAGEMENT}
 Every part except the last ends on a distinct cliffhanger and lists its open threads; the last part pays off every setup and closes every open thread with a satisfying twist and justice.
-Plan the reel now: reference_scene, then reel_scene, hook_line and reel_last_line. reel_scene keeps the shape of reference_scene (the part that made the original go viral: who is accused of what, who defends, what comes out) and changes only the surface; it never pulls a later twist forward. hook_line and reel_last_line are both spoken inside reel_scene. Both lines must also pass CapCut/Dreamina video filters: no words about blood, wounds, scratches, hitting, killing or death (say "late mom", "snatched"). Follow these hook rules:
+Plan the reel now: reference_scene, then reel_scene, hook_line and reel_last_line. reel_scene keeps the shape of reference_scene (the moves that made the original go viral, whatever they are for this reference) and changes only the surface; it never pulls a later twist forward. hook_line and reel_last_line are both spoken inside reel_scene. Both lines must also pass CapCut/Dreamina video filters: no words about blood, wounds, scratches, hitting, killing or death (say "late mom", "snatched"). Follow these hook rules:
 ${hookSetting('rules')}
 Check plausibility now: weekdays, office/court/bank opening hours, ages, travel times, legal steps, where each character lives.
-Plan Part 1 so its beats show every key noun of the title in action (if the title names a mafia boss, Part 1 shows him acting as one).
+Plan Part 1 so its beats show every key noun of the title in action (whatever the title names, e.g. a boss, an heir, a judge or a will, Part 1 shows it at work).
 Titles: max 10 words, dramatic and clear, and written from the narrator's point of view (e.g. "my late father-in-law", not "grandpa" if the narrator is the daughter-in-law).
 Reply with the structured outline only.`;
 }
