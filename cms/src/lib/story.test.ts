@@ -95,3 +95,18 @@ test('editor helpers', () => {
   assert.equal(e.skipped.length, 2);
   assert.equal(setBlockTitle('---\ntitle: Old\nslug: s\n---\n## Part 1: A', 'New "One"'), '---\ntitle: "New \\"One\\""\nslug: s\n---\n## Part 1: A');
 });
+
+test('reelChecks: hook from the part, lock phrase in every shot, shot count', async () => {
+  const { reelChecks } = await import('./story.ts');
+  const prompt = `[FORMAT] Vertical 9:16, 15 s
+[CONTINUITY] MAYA ROSS, 34, auburn bob, green scrubs. DEREK, 40, gray suit. Blurred crowd in the background, faces not visible.
+[SHOT 1 · 0.0–3.8 s · close-up · hook] MAYA ROSS, 34, auburn bob, green scrubs, slams the folder: "You sold my mother's house."
+[SHOT 2 · 3.8–7.5 s · medium · conflict] Derek laughs.`;
+  const part = 'She stood up. "You sold my mother\'s house," I said.';
+  const out = reelChecks({ hook: 'You sold my mother\'s house.', caption: 'x', prompt }, part, 4);
+  assert.ok(out.some((x) => x.includes('2 shot, cần đúng 4')));
+  assert.ok(out.some((x) => x.startsWith('Shot 2 có DEREK')));
+  assert.ok(!out.some((x) => x.startsWith('Shot 1')));
+  assert.ok(!out.some((x) => x.startsWith('Hook')));
+  assert.ok(reelChecks({ hook: 'Nobody says this', caption: '', prompt }, part, 2).some((x) => x.startsWith('Hook "Nobody')));
+});

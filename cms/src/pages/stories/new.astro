@@ -16,7 +16,9 @@ import { enqueueSourceStory } from '../../lib/source-jobs.ts';
 let error = '';
 let text = '', source_url = '';
 let tab = ['paste', 'write'].includes(Astro.url.searchParams.get('tab') || '') ? Astro.url.searchParams.get('tab')! : 'source';
-const w: Record<string, string> = { source: '', source_url: '', blog_url: '', parts: '8', words: '1200', genre: 'Family Drama', notes: '', model: defaultModel() };
+const w: Record<string, string> = { source: '', source_url: '', blog_url: '', parts: '5', words: '1200', seconds: '15', genre: 'Family Drama', notes: '', model: defaultModel() };
+// Parsed numbers for every write path (clamped like the form limits).
+const nums = () => ({ parts: Math.min(20, Math.max(1, Number(w.parts) || 5)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)), seconds: Number(w.seconds) === 30 ? 30 : 15 });
 let preview: ReturnType<typeof parseClaude> | null = null;
 let target: any = null;
 
@@ -26,7 +28,7 @@ if (Astro.request.method === 'POST') {
     tab = 'source';
     for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
     try {
-      const id = enqueueSourceStory({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 5)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+      const id = enqueueSourceStory({ ...w, ...nums() });
       return Astro.redirect(`/jobs/${id}`);
     } catch (e: any) { error = e.message; }
   }
@@ -35,12 +37,12 @@ if (Astro.request.method === 'POST') {
     if (!w.source && w.source_url) {
       // Only a link: let the worker read the reel itself (same as the "Từ link Facebook" tab).
       try {
-        const id = enqueueSourceStory({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+        const id = enqueueSourceStory({ ...w, ...nums() });
         return Astro.redirect(`/jobs/${id}`);
       } catch (e: any) { error = e.message; }
     } else if (!w.source) error = 'Dán mô tả reel gốc / chapter 1, hoặc chỉ cần dán link reel gốc';
     else {
-      const id = startStoryJob({ ...w, parts: Math.min(20, Math.max(1, Number(w.parts) || 8)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)) });
+      const id = startStoryJob({ ...w, ...nums() });
       return Astro.redirect(`/jobs/${id}`);
     }
   }
@@ -97,11 +99,13 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
           <div class="field"><label class="label">Link reel Facebook</label><input name="source_url" type="url" class="input" required value={w.source_url} placeholder="https://www.facebook.com/reel/..." /></div>
           <div class="field"><label class="label">Link blog truyện gốc (tuỳ chọn)</label><input name="blog_url" type="url" class="input" value={w.blog_url} placeholder="Link trong comment của reel, nếu có" /></div>
           <div class="hint">Tự mở caption; nếu chưa có link truyện thì đọc comment đầu/chủ Page. Đọc các chương rồi viết một truyện mới. Chỉ lấy nội dung công khai, không đăng bài hay đăng nhập thay bạn.</div>
-          <div class="grid g-3">
-            <div class="field"><label class="label">Số chương</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts === '8' ? '5' : w.parts} required /></div>
-            <div class="field"><label class="label">Tối đa từ/chương</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} required /></div>
+          <div class="grid g-4">
+            <div class="field"><label class="label">Số chương</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} required /></div>
+            <div class="field"><label class="label">Số từ mỗi chương</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} required /></div>
+            <div class="field"><label class="label">Độ dài reel</label><select name="seconds" class="select"><option value="15" selected={w.seconds !== '30'}>15 giây (1 lần Seedance)</option><option value="30" selected={w.seconds === '30'}>30 giây (6 shot)</option></select></div>
             <div class="field"><label class="label">Model viết truyện</label><select name="model" class="select">{MODELS.map(([v,l]) => <option value={v} selected={v === w.model}>{l}</option>)}</select></div>
           </div>
+          <div class="hint">Chương 2 trở đi dài 85–100% số từ; chương 1 ngắn hơn (65–80%) để người từ reel vào cảnh chính nhanh.</div>
           <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
           <div class="field"><label class="label">Ghi chú (tuỳ chọn)</label><input name="notes" class="input" value={w.notes} placeholder="Điểm bạn thích ở reel, nhân vật hoặc kết thúc mong muốn" /></div>
         </div>
@@ -119,9 +123,10 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
             <textarea name="source" rows="12" class="textarea" placeholder="Copy phần mô tả của reel đang viral, hoặc chapter 1 của truyện mẫu… Để trống nếu chỉ có link reel (điền ô Link reel gốc bên dưới): CMS sẽ tự đọc reel.">{w.source}</textarea>
             <div class="hint">Claude chỉ lấy cốt truyện làm cảm hứng và viết một truyện mới hoàn toàn, kèm 1 reel cho Part 1.</div>
           </div>
-          <div class="grid g-3">
-            <div class="field"><label class="label">Số phần</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>
-            <div class="field"><label class="label">Số từ mỗi phần</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
+          <div class="grid g-4">
+            <div class="field"><label class="label">Số chương</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>
+            <div class="field"><label class="label">Số từ mỗi chương</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
+            <div class="field"><label class="label">Độ dài reel</label><select name="seconds" class="select"><option value="15" selected={w.seconds !== '30'}>15 giây (1 lần Seedance)</option><option value="30" selected={w.seconds === '30'}>30 giây (6 shot)</option></select></div>
             <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={w.genre} /></div>
           </div>
           <div class="grid" style="grid-template-columns:2fr 1fr">

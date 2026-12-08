@@ -1,13 +1,13 @@
 // Background writing jobs: Claude Code writes, the CMS saves the result as a draft story and/or reels.
 import { one, run } from './db.ts';
 import { runClaude } from './claude.ts';
-import { system, reelsPrompt, CAST_SCHEMA, castPrompt } from './prompts.ts';
+import { system, reelsPrompt, CAST_SCHEMA, castPrompt, reelSeconds } from './prompts.ts';
 import { writeStory, reviewStory } from './pipeline.ts';
 import { parseClaude, splitParts } from './story.ts';
 import { addReels, uniqueSlug } from './reels.ts';
 import { autoImages } from './images.ts';
 
-export type StoryInput = { source: string; source_url: string; blog_url?: string; parts: number; words: number; genre: string; notes: string; model: string };
+export type StoryInput = { source: string; source_url: string; blog_url?: string; parts: number; words: number; genre: string; notes: string; model: string; seconds?: number };
 
 function finish(id: number, fn: () => Promise<{ text: string; cost?: number; storyId?: number }>) {
   fn().then(
@@ -39,7 +39,7 @@ export function startStoryJob(v: StoryInput) {
   const id = Number(run("INSERT INTO jobs (kind, input_json) VALUES ('story', ?)", JSON.stringify(v)).lastInsertRowid);
   const stage = (x: string) => run('UPDATE jobs SET stage = ? WHERE id = ?', x, id);
   finish(id, async () => {
-    const r = await writeStory({ ...v, model: v.model || undefined, reels: 1 }, stage);
+    const r = await writeStory({ ...v, model: v.model || undefined, reels: 1, seconds: reelSeconds(v.seconds) }, stage);
     run('UPDATE jobs SET outline_json = ? WHERE id = ?', JSON.stringify(r.outline), id);
     const storyId = await save(id, r.text, v.source_url, r);
     const n = autoImages(storyId);
@@ -81,10 +81,13 @@ export function startReelsJob(storyId: number, part: number, notes: string, mode
   const cast = (() => { try { return JSON.parse(s.outline_json || '{}').characters ?? []; } catch { return []; } })();
   if (cast.length) notes = `${notes}\nIn [CONTINUITY] use exactly these character looks so every reel matches: ${cast.map((c: any) => `${c.name} (${c.age}): ${c.look}`).join('; ')}`.trim();
   const p = splitParts(s.body).find((x) => x.n === part);
+  // Same length as the story's existing reels ("[FORMAT] Vertical 9:16, 30 s"), default 15 s.
+  const prev = one("SELECT prompt FROM reels WHERE story_id = ? AND prompt != '' ORDER BY id LIMIT 1", storyId)?.prompt ?? '';
+  const seconds = reelSeconds(prev.match(/\[FORMAT\][^\n]*?(\d+) s\b/)?.[1]);
   if (!p) throw new Error(`Truyện không có Part ${part}`);
   const id = Number(run("INSERT INTO jobs (kind, story_id, input_json) VALUES ('reels', ?, ?)", storyId, JSON.stringify({ part, notes })).lastInsertRowid);
   finish(id, async () => {
-    const r = await runClaude(reelsPrompt({ title: s.title, slug: s.slug, part, partTitle: p.title, text: p.text, notes }), system(), 10 * 60_000, model || undefined);
+    const r = await runClaude(reelsPrompt({ title: s.title, slug: s.slug, part, partTitle: p.title, text: p.text, notes, seconds }), system(), 10 * 60_000, model || undefined);
     await save(id, r.text);
     return r;
   });

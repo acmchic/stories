@@ -171,7 +171,7 @@ export function storyChecks(s: { title: string; body: string }, o: { parts: numb
   for (const p of parts) {
     const w = wordsOf(p.text).length;
     if (w > o.words) out.push(`Part ${p.n} dài ${w} từ (giới hạn ${o.words}).`);
-    if (p.n === 1 && w > 1000) out.push(`Part 1 dài ${w} từ: người từ reel sang cần vào cảnh chính nhanh (nên 600–900).`);
+    else if (w < o.words * (p.n === 1 ? 0.6 : 0.75)) out.push(`Part ${p.n} chỉ ${w} từ, quá ngắn so với ${o.words}: thêm cảnh và thoại.`);
   }
   const tells = [/—/g, /it'?s not just\b/gi, /little did (i|we|she|he) know/gi, /a testament to/gi, /breath i didn'?t know/gi, /something shifted/gi];
   const tellHits = tells.reduce((n, r) => n + (s.body.match(r)?.length ?? 0), 0);
@@ -200,3 +200,33 @@ export function applyEdits(text: string, edits: { find: string; replace: string 
 /** Replace the title: line of a Claude block's front matter. */
 export const setBlockTitle = (text: string, title: string) =>
   text.replace(/^(---\n[\s\S]*?^title:)[^\n]*$/m, `$1 ${JSON.stringify(title)}`);
+
+/**
+ * Rule checks on a reel (no model). Lock phrases come from [CONTINUITY] entries shaped "NAME, age, ...":
+ * every shot that names the character must carry the whole phrase.
+ */
+export function reelChecks(r: { hook: string; caption: string; prompt: string }, partText: string, shots: number) {
+  const out: string[] = [];
+  const norm = (t: string) => t.toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const hook = r.hook.replace(/^["“]|["”]$/g, '').trim();
+  const hw = wordsOf(hook).length;
+  if (!hook) out.push('Reel thiếu hook.');
+  else {
+    if (hw > 15) out.push(`Hook dài ${hw} từ (tối đa 15).`);
+    if (!norm(partText).includes(norm(hook))) out.push(`Hook "${hook}" không phải câu thoại có trong Part: hook phải là câu nhân vật nói trong truyện.`);
+  }
+  const cw = wordsOf(r.caption).length;
+  if (cw < 350 || cw > 750) out.push(`Caption dài ${cw} từ (cần 400-700 từ kể lại Part).`);
+  const shotList = [...r.prompt.matchAll(/^\[SHOT[^\]]*\]([^\n]*)/gm)].map((m) => m[0]);
+  if (shotList.length !== shots) out.push(`Prompt có ${shotList.length} shot, cần đúng ${shots}.`);
+  const cont = r.prompt.match(/^\[CONTINUITY\]([^\n]*)/m)?.[1] ?? '';
+  if (!cont) out.push('Prompt thiếu dòng [CONTINUITY].');
+  const locks = [...cont.matchAll(/\b([A-Z][A-Z'"-]+(?: [A-Z][A-Z'"-]+)*), \d{1,3}\b[^.]*/g)].map((m) => ({ name: m[1], phrase: m[0].trim() }));
+  shotList.forEach((shot, i) => {
+    for (const l of locks) {
+      const first = l.name.split(' ')[0];
+      if (new RegExp(`\\b${first}\\b`, 'i').test(shot) && !shot.includes(l.phrase)) out.push(`Shot ${i + 1} có ${first} nhưng không dán nguyên câu khoá "${l.phrase}".`);
+    }
+  });
+  return out;
+}

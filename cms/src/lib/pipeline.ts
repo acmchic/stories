@@ -1,10 +1,10 @@
 // Story writing in 3 Claude calls: outline (structured) → write from the outline → editor review with small fixes.
 // Used by "Viết bằng Claude" (jobs.ts) and "Từ link Facebook" (source-jobs.ts).
 import { runClaude } from './claude.ts';
-import { system, OUTLINE_SCHEMA, REVIEW_SCHEMA, outlinePrompt, writeFromOutlinePrompt, reviewPrompt } from './prompts.ts';
-import { parseClaude, storyChecks, applyEdits, setBlockTitle } from './story.ts';
+import { system, OUTLINE_SCHEMA, REVIEW_SCHEMA, outlinePrompt, writeFromOutlinePrompt, reviewPrompt, shotCount, type ReelSeconds } from './prompts.ts';
+import { parseClaude, storyChecks, reelChecks, splitParts, applyEdits, setBlockTitle } from './story.ts';
 
-export type WriteInput = { source: string; parts: number; words: number; genre: string; notes: string; model?: string; reels?: number; visual?: string };
+export type WriteInput = { source: string; parts: number; words: number; genre: string; notes: string; model?: string; reels?: number; seconds?: ReelSeconds; visual?: string };
 export type Review = { score: number; verdict: string; adsense_ok: boolean; title?: string; issues: { part: number; kind: string; problem: string }[];
   edits: { find: string; replace: string }[]; checks: string[]; applied: string[]; skipped: string[] };
 
@@ -28,7 +28,9 @@ export async function writeStory(v: WriteInput, stage: (s: string) => void, save
   stage('3/3 Biên tập viên kiểm tra và sửa lỗi nhỏ');
   const p = parseClaude(text);
   if (!p.story) throw new Error('Claude chưa trả về truyện');
-  const checks = storyChecks(p.story, { parts: v.parts, words: v.words, source: v.source });
+  const part1 = splitParts(p.story.body)[0]?.text ?? '';
+  const checks = [...storyChecks(p.story, { parts: v.parts, words: v.words, source: v.source }),
+    ...p.reels.flatMap((r) => reelChecks(r, part1, shotCount(v.seconds ?? 15)).map((x) => `Reel ${r.variant}: ${x}`))];
   let review: Review;
   try {
     const r = await runClaude(reviewPrompt({ title: p.story.title, body: p.story.body, outline, checks, reference: v.source ? v.source.slice(0, 6000) : '', reels: text.includes('=== REEL') ? text.slice(text.indexOf('=== REEL')) : '' }), EDITOR, 12 * 60_000, model, undefined, REVIEW_SCHEMA);
