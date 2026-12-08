@@ -70,7 +70,9 @@ const videoRules = (sec: ReelSeconds) => `How to write the video prompt (this ex
 - Framing, one face per close-up: a Close-up, Tight close-up or Macro shows ONE person's face (or one object). When two people react in the same beat, use a Medium two-shot or Over-the-shoulder shot and state the distance and sides (e.g. "Dale at the bar on the left, Grant ten feet away on the right"). People never touch faces or stand nose to nose unless the story is a hug or a kiss. Keep each person on the same side of the frame in every beat.
 - AI-safe staging (these break the video model in every story, so always follow them):
   - At most 3 people clearly visible in any beat; everyone else is a blurred background crowd.
-  - Only the person speaking talks in that beat, and they are visible in it (no off-screen voices except a phone held to someone's ear).
+  - Only the person speaking talks in that beat, and they are visible in it. The one exception is a phone on speaker held up in the frame, written as Phone (Full Name): "line".
+  - Cause before reaction: every reaction (someone freezing, going pale, slamming, striding over) follows something the viewer has just seen or heard in an earlier beat. The final line must follow from what was shown or said on screen, never from facts that are only in the story.
+  - Continuity: each person keeps their side of the frame and the stated distance; a blurred foreground shoulder belongs to someone standing next to the speaker in that moment. Emotions only build (no smile returning after anger).
   - No video calls or faces on screens; a phone shows at most a caller name. Readable text anywhere (signs, documents, engravings, lettering) is at most 2 large words, or none.
   - Physical contact is simple and one-handed: a hand on an arm, a hand snatching an object, a hug. No wrestling, tangled limbs, or faces touching.
   - One action per beat; an object keeps its state once changed (a broken glass stays broken, a removed ring stays off).
