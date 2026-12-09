@@ -23,11 +23,14 @@ function storyLinks(pages: ObservedPage[]) {
   return [...out].slice(0, 3);
 }
 
+const parentPath = (u: string) => new URL(u).pathname.replace(/\/+$/, '').replace(/\/[^/]*$/, '');
+const sameStory = (u: string, first: string) => { const p = parentPath(first); return !p || parentPath(u) === p; };
+
 /** Read the story site with a plain HTTP request when the browser could not follow the link. */
-async function fetchStory(links: string[], log: (s: string) => Promise<void>) {
+export async function fetchStory(links: string[], log: (s: string) => Promise<void>) {
   const pages: ObservedPage[] = [];
   const queue = [...links], seen = new Set<string>();
-  while (queue.length && pages.length < 8) {
+  while (queue.length && pages.length < 20) {
     const url = queue.shift()!;
     if (seen.has(url)) continue;
     seen.add(url);
@@ -47,7 +50,8 @@ async function fetchStory(links: string[], log: (s: string) => Promise<void>) {
       // Next chapter on the same site: link text like "Next", "Part 3", "Chapter 2", "Continue".
       for (const a of main.matchAll(/<a\s[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
         if (!/next|part\s*\d|chapter|continue|read more|tiếp/i.test(htmlText(a[2]))) continue;
-        try { const n = publicUrl(new URL(a[1], res.url).href); if (new URL(n).hostname === host && !seen.has(n)) queue.push(n); } catch {}
+        // Only chapters of the same story: same host and same parent path as the first chapter (e.g. /blog/<story>/chapter-2).
+        try { const n = publicUrl(new URL(a[1], res.url).href); if (new URL(n).hostname === host && sameStory(n, links[0]) && !seen.has(n)) queue.push(n); } catch {}
       }
     } catch (e: any) { await log(`${url} lỗi: ${e.message}`); }
   }
@@ -76,7 +80,7 @@ export async function readSource(jobId: number, reel: string, blogUrl = '') {
     if (blog.length) {
       observed.push(...blog.filter((p) => !observed.some((o) => o.url === p.url)));
       const caption = observed.find((p) => /facebook\.com|fb\.watch/.test(p.url) && p.text.length > 300);
-      raw = { ...raw, status: 'ok', chapter_urls: [...new Set([...(caption ? [caption.url] : []), ...(raw.chapter_urls ?? []), ...blog.map((p) => p.url)])].slice(0, 10) };
+      raw = { ...raw, status: 'ok', chapter_urls: [...new Set([...(caption ? [caption.url] : []), ...(raw.chapter_urls ?? []), ...blog.map((p) => p.url)])].slice(0, 21) };
     } else await log(`Không đọc được link blog gốc ${blogUrl}`);
   }
   if (!(raw.chapter_urls ?? []).some((u: string) => !/facebook\.com|fb\.watch/.test(u))) {

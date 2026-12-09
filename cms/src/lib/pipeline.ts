@@ -4,7 +4,7 @@ import { runClaude } from './claude.ts';
 import { system, OUTLINE_SCHEMA, REVIEW_SCHEMA, outlinePrompt, writeFromOutlinePrompt, reviewPrompt, shotCount, type ReelSeconds } from './prompts.ts';
 import { parseClaude, storyChecks, reelChecks, splitParts, applyEdits, setBlockTitle } from './story.ts';
 
-export type WriteInput = { source: string; parts: number; words: number; genre: string; notes: string; model?: string; reels?: number; seconds?: ReelSeconds; visual?: string };
+export type WriteInput = { source: string; parts: number; words: number; genre: string; notes: string; model?: string; reels?: number; seconds?: ReelSeconds; visual?: string; adapt?: boolean };
 export type Review = { score: number; verdict: string; adsense_ok: boolean; title?: string; issues: { part: number; kind: string; problem: string }[];
   edits: { find: string; replace: string }[]; checks: string[]; applied: string[]; skipped: string[] };
 
@@ -33,7 +33,7 @@ export async function writeStory(v: WriteInput, stage: (s: string) => void, save
     ...p.reels.flatMap((r) => reelChecks(r, part1, shotCount(v.seconds ?? 15)).map((x) => `Reel ${r.variant}: ${x}`))];
   let review: Review;
   try {
-    const r = await runClaude(reviewPrompt({ title: p.story.title, body: p.story.body, outline, checks, reference: v.source ? v.source.slice(0, 6000) : '', reels: text.includes('=== REEL') ? text.slice(text.indexOf('=== REEL')) : '' }), EDITOR, 12 * 60_000, model, undefined, REVIEW_SCHEMA);
+    const r = await runClaude(reviewPrompt({ title: p.story.title, body: p.story.body, outline, checks, reference: v.source ? v.source.slice(0, 6000) : '', adapt: v.adapt, reels: text.includes('=== REEL') ? text.slice(text.indexOf('=== REEL')) : '' }), EDITOR, 12 * 60_000, model, undefined, REVIEW_SCHEMA);
     cost += r.cost ?? 0;
     const j = JSON.parse(r.text);
     const e = applyEdits(text, j.edits || []);
