@@ -55,6 +55,26 @@ test('Basic auth protects HTML and data when enabled',async t=>{
   assert.equal((await fetch('http://127.0.0.1:'+port+'/')).status,401);
   assert.equal((await fetch('http://127.0.0.1:'+port+'/api/config',{headers:{Authorization:'Basic '+Buffer.from('studio:test-password').toString('base64')}})).status,200);
 });
+test('local POST accepts both loopback names on the same host and port only',async t=>{
+  const root=await mkdtemp(path.join(tmpdir(),'studio-origin-')),port=19447;
+  const child=await start(root,port,'',{STUDIO_ORIGIN:''});
+  t.after(async()=>{child.kill();await new Promise(r=>child.once('close',r));await rm(root,{recursive:true,force:true});});
+  const ip='http://127.0.0.1:'+port, local='http://localhost:'+port;
+  const post=(base,origin)=>fetch(base+'/jobs',{method:'POST',headers:{'content-type':'application/json',...(origin===undefined?{}:{Origin:origin})},body:'{}'});
+  assert.equal((await post(ip,ip)).status,400); // Allowed through to the input validator.
+  assert.equal((await post(local,local)).status,400);
+  for (const origin of [local,'http://127.0.0.1:19448','https://localhost:'+port,'https://evil.test','null',undefined]) assert.equal((await post(ip,origin)).status,403);
+});
+test('configured proxy origin is normalized and remains exclusive',async t=>{
+  const root=await mkdtemp(path.join(tmpdir(),'studio-proxy-origin-')),port=19448;
+  const child=await start(root,port,'test-password',{STUDIO_ORIGIN:'https://studio.example.test/'});
+  t.after(async()=>{child.kill();await new Promise(r=>child.once('close',r));await rm(root,{recursive:true,force:true});});
+  const base='http://127.0.0.1:'+port;
+  const post=origin=>fetch(base+'/jobs',{method:'POST',headers:{'content-type':'application/json',Authorization:'Basic '+Buffer.from('studio:test-password').toString('base64'),Origin:origin},body:'{}'});
+  assert.equal((await post('https://studio.example.test')).status,400);
+  assert.equal((await post('https://another.example.test')).status,403);
+  assert.equal((await post(base)).status,403);
+});
 test('distribution uses published landing, unique Page per story and editable metrics',async t=>{
   const root=await mkdtemp(path.join(tmpdir(),'studio-distribution-')),port=19443;
   const j=fixtureJob({cover:'cover.jpg',coverSource:'uploaded',review:Object.fromEntries(['originality','continuity','promise','rights','fiction','policy'].map(k=>[k,true])),status:'published',published:'https://stories.example.com/stories/test-story/part-1/',media:{A:{video:'a.mp4',videoKind:'uploaded'},B:{video:'b.mp4',videoKind:'uploaded'}}});await seed(root,j);
@@ -67,20 +87,21 @@ test('distribution uses published landing, unique Page per story and editable me
   r=await post({id:entry.id,variant:'A',page:'Drama Page',metrics:{views:2000}});assert.equal(r.status,200);assert.equal((await r.json()).distribution.length,1);
 });
 
-test('publish completes seed/build/deploy but only marks published after correct live canonical',async t=>{
+test('Part 2 CTA stays hidden until both Part 1 and Part 2 canonicals are verified',async t=>{
   const root=await mkdtemp(path.join(tmpdir(),'studio-publish-')),port=19445,livePort=19446,blog=path.join(root,'blog');
   await mkdir(path.join(blog,'scripts'),{recursive:true});await writeFile(path.join(blog,'scripts/seed.mjs'),'// expected blog marker');
   await writeFile(path.join(blog,'package.json'),JSON.stringify({type:'module',scripts:{seed:'node verify-seed.mjs',build:'node -e "require(\'fs\').writeFileSync(\'built\',\'ok\')"'}}));
   await writeFile(path.join(blog,'verify-seed.mjs'),`import {readdir,readFile,writeFile} from 'node:fs/promises';const files=(await readdir('seed')).filter(f=>f.endsWith('.md'));const s=await readFile('seed/'+files[0],'utf8');if(!/^---\\n/.test(s)||!s.includes('cover: "images/')||!s.includes('## Part 1:'))throw Error('Invalid seed');await writeFile('seeded','ok');`);
   const a=fixtureJob({cover:'cover.jpg',coverSource:'uploaded',review:Object.fromEntries(['originality','continuity','promise','rights','fiction','policy'].map(k=>[k,true]))});await seed(root,a);await writeFile(path.join(root,a.id,a.cover),'test-image');
+  a.chapters = 2; a.input = {...a.input,chapters:2,landingPart:2}; a.story.chapters.push({...a.story.chapters[0],title:'The Reckoning'}); await seed(root,a);
   let wrongCanonical=true;
-  const live=createServer((req,res)=>{const href='http://127.0.0.1:'+livePort+req.url;res.writeHead(200,{'content-type':'text/html'});res.end(`<html><head><link rel="canonical" href="${wrongCanonical?'https://wrong.test/':href}"></head><body><a href="${href}">Part 1</a></body></html>`);});
+  const live=createServer((req,res)=>{const href='http://127.0.0.1:'+livePort+req.url;res.writeHead(200,{'content-type':'text/html'});res.end(`<html><head><link rel="canonical" href="${wrongCanonical && req.url.endsWith('/part-2/')?'https://wrong.test/':href}"></head><body><a href="${href}">Part 1</a></body></html>`);});
   await new Promise(r=>live.listen(livePort,'127.0.0.1',r));
   const child=await start(root,port,'',{BLOG_DIR:blog,BLOG_ORIGIN:'http://127.0.0.1:'+livePort,BLOG_DEPLOY_CMD:'node -e "require(\'fs\').writeFileSync(\'deployed\',\'ok\')"'});
   t.after(async()=>{child.kill();await new Promise(r=>child.once('close',r));await new Promise(r=>live.close(r));await rm(root,{recursive:true,force:true});});
   const base='http://127.0.0.1:'+port,url=base+'/jobs/'+fixtureId;
   const publish=()=>fetch(url+'/publish',{method:'POST',headers:{Origin:base,'content-type':'application/json'},body:'{}'});
   async function done(){let j;for(let i=0;i<100;i++){j=await(await fetch(url)).json();if(!j.busy)return j;await pause(100);}throw Error('Publish timeout');}
-  assert.equal((await publish()).status,202);let saved=await done();assert.equal(saved.status,'ready');assert.equal(saved.publishState,'error');assert.match(saved.publishStateError,/canonical/);assert(!saved.published);assert.equal(await readFile(path.join(blog,'seeded'),'utf8'),'ok');assert.equal(await readFile(path.join(blog,'built'),'utf8'),'ok');assert.equal(await readFile(path.join(blog,'deployed'),'utf8'),'ok');
-  wrongCanonical=false;assert.equal((await publish()).status,202);saved=await done();assert.equal(saved.status,'published');assert.equal(saved.publishState,'done');assert.match(saved.published,/part-1\/$/);assert.match(saved.trackedLinks.A,/utm_source=facebook/);
+  assert.equal((await publish()).status,202);let saved=await done();assert.equal(saved.status,'ready');assert.equal(saved.publishState,'error');assert.match(saved.publishStateError,/canonical/);assert(!saved.published);assert.equal(saved.reelComments.A,'');assert.equal(await readFile(path.join(blog,'seeded'),'utf8'),'ok');assert.equal(await readFile(path.join(blog,'built'),'utf8'),'ok');assert.equal(await readFile(path.join(blog,'deployed'),'utf8'),'ok');
+  wrongCanonical=false;assert.equal((await publish()).status,202);saved=await done();assert.equal(saved.status,'published');assert.equal(saved.publishState,'done');assert.match(saved.published,/part-2\/$/);assert.match(saved.publishedParts[1],/part-1\/$/);assert.match(saved.trackedLinks.A,/utm_source=facebook/);assert.match(saved.reelComments.A,/View full story here.*part-2\//);
 });

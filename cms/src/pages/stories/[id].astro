@@ -1,310 +1,237 @@
 ---
+// One story folder. Tabs Nguồn / Truyện / Reel / Thumbnail; inside each, small chips show one thing at a time.
+// The header always has the one button for the next step (approve source, publish, retry).
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
-import ImageTile from '../../components/ImageTile.astro';
-import { all, one, run } from '../../lib/db.ts';
-import { splitParts } from '../../lib/story.ts';
-import { exportToBlog, commentText, part1Url } from '../../lib/blog.ts';
-import { startReelsJob, startCastJob, startReviewJob, startPromptJob } from '../../lib/jobs.ts';
-import { planImages, generate, uploadImage, imagesOf, mediaUrl, imageProvider, castOf } from '../../lib/images.ts';
-import { deleteStory } from '../../lib/purge.ts';
-import { REEL_SELECT, STATUS, RESULT, statusLabel, statusColor, pageConflicts, autoAssign, repost, storyStatus } from '../../lib/reels.ts';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { getJob, start, saveText, deleteStory, readFile, storiesDir, stepLabel, thumbFile, saveThumb } from '../../lib/stories.ts';
+import { imageProvider, thumbPrompt, withRef } from '../../lib/thumb.ts';
+import { parseClaude, parseReels, splitParts, reelChecks } from '../../lib/story.ts';
+import { shotCount, reelSeconds } from '../../lib/prompts.ts';
+import { part1Url } from '../../lib/blog.ts';
 
-const id = Number(Astro.params.id);
-const load = () => one('SELECT * FROM stories WHERE id = ?', id);
-let s = load();
-if (!s) return Astro.redirect('/stories');
+const id = String(Astro.params.id);
+let j = await getJob(id).catch(() => null);
+if (!j) return Astro.redirect('/');
 
-const okParam = Astro.url.searchParams.get('ok');
-const OK: Record<string, string> = {
-  new: 'Đã lưu truyện nháp. Xem báo cáo biên tập bên dưới, sửa nếu cần, rồi bấm “Duyệt + đăng lên blog”.',
-  reels: 'Đã thêm reel.',
-  cast: 'Đã lập hồ sơ nhân vật. Giờ có thể tạo ảnh nhân vật rồi tới khung hình cho từng reel.',
-  review: 'Biên tập xong: các sửa nhỏ đã được áp dụng vào nội dung. Truyện đã đăng thì bấm “Cập nhật blog”.',
-};
-let error = '', ok = OK[okParam ?? ''] ?? '';
-if (okParam === 'prompt') ok = `Đã tạo lại prompt video. ${one('SELECT output FROM jobs WHERE id = ?', Number(Astro.url.searchParams.get('job')))?.output ?? ''}`;
-
+let error = '', ok = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  const g = (k: string) => String(f.get(k) ?? '').trim();
+  const g = (k: string) => String(f.get(k) ?? '');
   try {
     switch (g('action')) {
-      case 'save':
-        if (!splitParts(g('body')).length) throw new Error('Nội dung cần các tiêu đề "## Part N: Tên phần"');
-        run('UPDATE stories SET title = ?, description = ?, genre = ?, body = ? WHERE id = ?', g('title'), g('description'), g('genre'), g('body'), id);
-        ok = s.exported_at ? 'Đã lưu. Bấm “Cập nhật blog” để đưa bản sửa lên blog.' : 'Đã lưu.';
-        break;
-      case 'publish': {
-        const out = await exportToBlog(load());
-        run("UPDATE stories SET exported_at = datetime('now') WHERE id = ?", id);
-        const n = autoAssign(id);
-        ok = `Đã lên blog.${n ? ` Đã gợi ý Page cho ${n} reel.` : ''}\n${out}`;
-        break;
-      }
-      case 'assign': {
-        const rid = Number(g('reel')), page = Number(g('page')) || null, worker = Number(g('worker')) || null;
-        const cur = one('SELECT part FROM reels WHERE id = ?', rid);
-        if (page && cur && pageConflicts(id, cur.part, page, rid).length && !g('confirm'))
-          throw new Error('Page này đã có một reel cùng Part của truyện này. Quy tắc: 3 biến thể lên 3 Page khác nhau, một Page không đăng lại cùng video. Tick “Vẫn giao” nếu chắc chắn.');
-        run("UPDATE reels SET page_id = ?, worker_id = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND story_id = ?", page, worker, g('status') || 'todo', rid, id);
-        ok = 'Đã cập nhật reel.';
+      case 'save-source': await saveText(id, 'source.md', g('text')); ok = 'Đã lưu source.md.'; break;
+      case 'approve': await saveText(id, 'source.md', g('text')); await start(id, 'write'); break;
+      case 'refetch': await start(id, 'source'); break;
+      case 'save-story': await saveText(id, 'story.md', g('text')); ok = j.status === 'published' ? 'Đã lưu. Bấm “Cập nhật blog” để đưa bản sửa lên.' : 'Đã lưu story.md.'; break;
+      case 'rewrite': await start(id, 'write'); break;
+      case 'publish': await start(id, 'publish'); break;
+      case 'save-reel': await saveText(id, 'reel-prompt.md', g('text')); ok = 'Đã lưu reel-prompt.md.'; break;
+      case 'redo-prompt': await start(id, 'prompt'); break;
+      case 'thumb': await start(id, 'thumb'); break;
+      case 'upload-thumb': {
+        const img = f.get('image') as File | null;
+        if (!img?.size) throw new Error('Chọn ảnh để tải lên');
+        await saveThumb(id, Buffer.from(await img.arrayBuffer()), (img.type.split('/')[1] ?? '').replace('jpeg', 'jpg'));
+        ok = j.status === 'published' ? 'Đã lưu thumbnail. Bấm “Cập nhật blog” để thay ảnh bìa.' : 'Đã lưu thumbnail, prompt reel đã thêm dòng @Image1.';
         break;
       }
-      case 'redo-prompt':
-        return Astro.redirect(`/jobs/${startPromptJob(Number(g('reel')))}`);
-      case 'write-reels':
-        return Astro.redirect(`/jobs/${startReelsJob(id, Number(g('part')) || 1, g('notes'))}`);
-      case 'auto':
-        ok = `Đã gợi ý Page cho ${autoAssign(id)} reel.`;
-        break;
-      case 'repost':
-        repost(Number(g('reel')));
-        ok = 'Đã tạo bản đăng lại (video có sẵn). Chọn Page mới cho nó bên dưới.';
-        break;
-      case 'cast':
-        return Astro.redirect(`/jobs/${startCastJob(id)}`);
-      case 'review':
-        return Astro.redirect(`/jobs/${startReviewJob(id)}`);
-      case 'images': {
-        const what = g('what') as 'characters' | 'reel' | 'blog';
-        const ids = planImages(id, what, Number(g('reel')) || undefined);
-        if (g('generate')) ok = `Đang tạo ${generate(ids)} ảnh bằng ${imageProvider().model}. Trang tự làm mới.`;
-        else ok = `Đã tạo ${ids.length} prompt ảnh. Copy sang Gemini/ChatGPT rồi tải ảnh lên, hoặc bấm Tạo.`;
-        break;
-      }
-      case 'gen-image':
-        generate([Number(g('image'))]);
-        ok = 'Đang tạo ảnh. Trang tự làm mới.';
-        break;
-      case 'upload-image':
-        await uploadImage(Number(g('image')), f.get('file') as File);
-        ok = 'Đã lưu ảnh.';
-        break;
-      case 'use-cover': {
-        const img = one('SELECT file FROM images WHERE id = ? AND story_id = ?', Number(g('image')), id);
-        if (!img?.file) throw new Error('Ảnh chưa có');
-        run('UPDATE stories SET cover = ? WHERE id = ?', img.file, id);
-        ok = s.exported_at ? 'Đã đặt làm ảnh bìa blog. Bấm “Cập nhật blog” để thay ảnh trên blog.' : 'Đã đặt làm ảnh bìa blog.';
-        break;
-      }
-      case 'delete-story':
-        await deleteStory(id);
-        return Astro.redirect('/stories?ok=deleted');
-      case 'delete-reel':
-        run('DELETE FROM reels WHERE id = ? AND story_id = ?', Number(g('reel')), id);
-        ok = 'Đã xóa reel.';
-        break;
+      case 'retry': await start(id, j.step); break;
+      case 'delete': await deleteStory(id); return Astro.redirect('/');
     }
-  } catch (e: any) {
-    error = e.message;
-  }
-  s = load();
+    if (!ok) return Astro.redirect(`/stories/${id}`); // a step started: show its progress
+  } catch (e: any) { error = e.message; }
+  j = (await getJob(id))!;
 }
 
-const parts = splitParts(s.body || '');
-const reels = all(`${REEL_SELECT} WHERE r.story_id = ? ORDER BY r.part, r.variant, r.id`, id);
-const workers = all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name');
-const pages = all('SELECT p.id, p.name, p.active, w.name worker FROM pages p LEFT JOIN workers w ON w.id = p.worker_id ORDER BY p.name');
-const taken = (part: number, self: number) => new Set(all('SELECT page_id FROM reels WHERE story_id = ? AND part = ? AND id != ? AND page_id IS NOT NULL', id, part, self).map((x) => x.page_id));
-const [stLabel, stColor] = storyStatus(s, reels);
-const comment = commentText(s.slug);
-const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
-const review = s.review_json ? JSON.parse(s.review_json) : null;
-const cast = castOf(s);
-const images = imagesOf(id);
-const prov = imageProvider();
-// Extra tools (character sheets, images, reels for later parts) stay hidden unless CMS_ADVANCED=1: the default flow is 1 story → 1 reel.
-const advanced = process.env.CMS_ADVANCED === '1';
-const storyImgs = images.filter((i) => !i.reel_id);
-const reelImgs = (rid: number) => images.filter((i) => i.reel_id === rid);
-const busy = images.some((i) => i.status === 'running');
-const KIND: Record<string, string> = { character: 'Nhân vật', shot: 'Shot', cover_reel: 'Bìa reel', cover_blog: 'Bìa blog' };
-const KINDS = ['logic', 'timeline', 'continuity', 'pacing', 'hook', 'title', 'adsense', 'originality', 'style'];
+const sourceDir = path.join(storiesDir(), id, 'source');
+const files = (await fs.readdir(sourceDir).catch(() => [] as string[])).sort();
+const grids = files.filter((x) => /^grid-\d+\.jpg$/.test(x));
+const chapters = files.filter((x) => /^chapter-\d+\.txt$/.test(x));
+const [sourceMd, transcript, caption, storyMd, reelMd, reviewJson, log] = await Promise.all(
+  ['source.md', 'source/transcript.txt', 'source/caption.txt', 'story.md', 'reel-prompt.md', 'review.json', 'source/log.txt'].map((n) => readFile(id, n)));
+const story = (() => { try { return parseClaude(storyMd).story; } catch { return null; } })();
+const parts = story ? splitParts(story.body) : [];
+const reel = reelMd ? parseReels(reelMd)[0] : null;
+const review = reviewJson ? JSON.parse(reviewJson) : null;
+const reelIssues = reel && parts[0] ? reelChecks({ ...reel, prompt: withRef(reel.prompt, false) }, parts.find((p) => p.n === reel.part)?.text ?? '', shotCount(reelSeconds(/Run 2|30-second/.test(reel.prompt) ? 30 : j.seconds))) : [];
+const thumb = await thumbFile(id);
+const provider = imageProvider();
+const imgPrompt = story && reel ? thumbPrompt(story.title, reel.prompt) : '';
+const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+const runningNow = j.status === 'running';
+const STATUS: Record<string, [string, string]> = { running: ['Đang chạy', 'blue'], source_ready: ['Chờ duyệt nguồn', 'orange'], draft: ['Nháp', 'yellow'], published: ['Đã đăng', 'green'], error: ['Lỗi', 'red'] };
+const chapterTexts = await Promise.all(chapters.map((c) => readFile(id, `source/${c}`)));
+const mainTab = j.status === 'source_ready' || (j.status === 'error' && j.step === 'source') || !story ? 'source' : j.status === 'error' && ['prompt'].includes(j.step) ? 'reel' : j.status === 'error' && j.step === 'thumb' ? 'thumb' : 'story';
+const issueCount = review ? (review.checks?.length ?? 0) + (review.issues?.length ?? 0) : 0;
 ---
-<Layout title={s.title} pretitle={`Truyện · ${s.genre}`}>
-  <form slot="actions" method="post" onsubmit="return confirm('Xoá truyện này cùng reel, prompt, ảnh, file và bài trên blog? Không hoàn tác được.')">
-    <input type="hidden" name="action" value="delete-story" />
-    <button class="btn btn-ghost btn-danger" data-wait="Đang xoá…" title="Xoá truyện và mọi thứ liên quan"><Icon name="trash" /> Xoá</button>
+<Layout title={j.title || 'Truyện mới'} pretitle={`stories/${id}`}>
+  <form slot="actions" method="post" onsubmit="return confirm('Xoá thư mục truyện này (và bài trên blog nếu đã đăng)? Không hoàn tác được.')">
+    <input type="hidden" name="action" value="delete" />
+    <button class="btn btn-ghost btn-danger btn-sm" disabled={runningNow} title="Xoá truyện"><Icon name="trash" /></button>
   </form>
-  <form slot="actions" method="post">
-    <input type="hidden" name="action" value="publish" />
-    <button class="btn btn-primary" disabled={!parts.length} data-wait="Đang đăng…"><Icon name="upload" /> {s.exported_at ? 'Cập nhật blog' : 'Duyệt + đăng lên blog'}</button>
-  </form>
+  {j.status === 'source_ready' && sourceMd && (
+    <button slot="actions" form="source-form" name="action" value="approve" class="btn btn-primary" data-wait="Đang gửi…"
+      onclick={story ? "return confirm('Viết lại sẽ thay story.md và reel-prompt.md hiện có. Tiếp tục?')" : undefined}><Icon name="sparkles" /> Duyệt nguồn + viết truyện</button>
+  )}
+  {story && ['draft', 'published'].includes(j.status) && (
+    <form slot="actions" method="post">
+      <input type="hidden" name="action" value="publish" />
+      <button class={`btn ${j.status === 'draft' ? 'btn-primary' : ''}`} data-wait="Đang gửi…"><Icon name="upload" /> {j.status === 'published' ? 'Cập nhật blog' : 'Đăng blog'}</button>
+    </form>
+  )}
+  {j.status === 'error' && (
+    <form slot="actions" method="post"><input type="hidden" name="action" value="retry" /><button class="btn btn-primary">Chạy lại: {stepLabel(j.step)}</button></form>
+  )}
 
-  {busy && <meta slot="head" http-equiv="refresh" content="6" />}
+  {runningNow && <meta slot="head" http-equiv="refresh" content="6" />}
   {error && <div class="alert alert-err">{error}</div>}
   {ok && <div class="alert alert-ok">{ok}</div>}
 
-  <div class="row mb-3" style="gap:6px">
-    <span class={`badge dot b-${stColor}`}>{stLabel}</span>
-    <span class="badge">{parts.length} phần</span>
-    <span class="badge">{s.slug}</span>
-    {s.exported_at && <a class="badge b-green" href={part1Url(s.slug)} target="_blank" rel="noopener">Part 1 trên blog ↗</a>}
-    {s.source_url && <a class="badge" href={s.source_url} target="_blank" rel="noopener">Reel gốc ↗</a>}
+  <div class="row mb-3" style="gap:8px;flex-wrap:wrap">
+    <span class={`badge dot b-${STATUS[j.status][1]}`}>{STATUS[j.status][0]}</span>
+    <span class="grow small">{runningNow ? `${stepLabel(j.step)}: ${j.stage}` : j.status === 'error' ? `${stepLabel(j.step)} lỗi: ${j.error}` : j.stage}</span>
+    {j.status === 'published' && j.slug && <a class="small" href={part1Url(j.slug)} target="_blank">Xem Part 1 trên blog ↗</a>}
+    {j.reel_url && <a class="small" href={j.reel_url} target="_blank">Reel gốc ↗</a>}
   </div>
 
-  <div class="stack">
-    <section class="card">
-      <div class="card-head">
-        <h3><Icon name="check" /> Báo cáo biên tập {review && review.score > 0 && <span class={`badge b-${review.score >= 8 ? 'green' : review.score >= 6 ? 'yellow' : 'red'}`}>{review.score}/10</span>}</h3>
-        <form method="post"><input type="hidden" name="action" value="review" /><button class="btn btn-sm" disabled={!parts.length} data-wait="Đang gửi…"><Icon name="sparkles" /> {review ? 'Biên tập lại' : 'Biên tập'}</button></form>
-      </div>
-      {review ? (
-        <div class="card-body stack">
-          <p style="margin:0">{review.verdict}{review.adsense_ok === false && <span class="badge b-red" style="margin-left:6px">Rủi ro AdSense</span>}</p>
-          {[...(review.checks ?? []).map((c: string) => ['auto', c]), ...(review.issues ?? []).map((i: any) => [`${i.kind} · P${i.part}`, i.problem])].length > 0 ? (
-            <ul class="issues">
-              {(review.checks ?? []).map((c: string) => <li><span class="badge b-orange">tự động</span> {c}</li>)}
-              {(review.issues ?? []).map((i: any) => <li><span class={`badge ${['logic', 'timeline', 'adsense', 'originality'].includes(i.kind) ? 'b-red' : 'b-yellow'}`}>{i.kind} · P{i.part}</span> {i.problem}</li>)}
-            </ul>
-          ) : <p class="muted" style="margin:0">Không còn lỗi cần sửa tay.</p>}
-          {(review.applied?.length > 0 || review.skipped?.length > 0) && (
-            <details class="small"><summary>Đã tự sửa {review.applied?.length ?? 0} chỗ{review.skipped?.length ? `, bỏ qua ${review.skipped.length} chỗ không khớp` : ''}</summary>
-              <ul class="small muted">{(review.edits ?? []).map((e: any) => <li><s>{e.find}</s> → {e.replace}</li>)}</ul>
-            </details>
-          )}
+  <div data-tabs="main" data-default={mainTab}>
+    <div class="seg mb-3">
+      <button type="button" data-tab="source">Nguồn</button>
+      {story && <button type="button" data-tab="story">Truyện · {parts.length} part</button>}
+      {reel && <button type="button" data-tab="reel">Reel{reelIssues.length ? ` · ${reelIssues.length} lỗi` : ''}</button>}
+      {reel && story && <button type="button" data-tab="thumb">Thumbnail{thumb ? ' ✓' : ''}</button>}
+    </div>
+
+    <section class="card" data-panel="source" hidden={mainTab !== 'source'}>
+      <div class="card-body" data-tabs="src" data-default="md">
+        <div class="chips">
+          <button type="button" class="chip" data-tab="md">source.md<small>Claude tóm tắt, bạn duyệt</small></button>
+          {grids.length > 0 && <button type="button" class="chip" data-tab="frames">Khung hình<small>{grids.length} lưới</small></button>}
+          {transcript && <button type="button" class="chip" data-tab="transcript">Lời thoại<small>{words(transcript)} từ</small></button>}
+          {caption && <button type="button" class="chip" data-tab="caption">Caption<small>{words(caption)} từ</small></button>}
+          {chapterTexts.map((_, i) => <button type="button" class="chip" data-tab={`ch${i + 1}`}>Chương {i + 1}</button>)}
+          {log && <button type="button" class="chip" data-tab="log">Nhật ký</button>}
         </div>
-      ) : <div class="card-body muted">Chưa có báo cáo. Truyện viết mới sẽ tự có; truyện cũ bấm “Biên tập” để Claude kiểm logic, mốc thời gian, tiêu đề, AdSense và tự sửa lỗi nhỏ.</div>}
+        <div data-panel="md">
+          {sourceMd ? (
+            <form method="post" action="#source" id="source-form" class="stack">
+              <div class="hint">Kiểm tra đúng cốt truyện của reel, sửa chỗ sai. Mục “(inferred)” là Claude suy ra.</div>
+              <textarea name="text" rows="22" class="textarea mono">{sourceMd}</textarea>
+              <div class="row">
+                <button name="action" value="save-source" class="btn" disabled={runningNow}><Icon name="check" /> Lưu</button>
+                <button name="action" value="refetch" class="btn btn-ghost" disabled={runningNow}>Đọc lại nguồn</button>
+                {j.status !== 'source_ready' && <><span class="grow"></span><button name="action" value="approve" class="btn btn-ghost" disabled={runningNow} onclick="return confirm('Viết lại từ source.md? story.md và reel-prompt.md hiện có sẽ bị thay.')">Viết lại truyện từ nguồn này</button></>}
+              </div>
+            </form>
+          ) : <div class="muted">{runningNow ? 'Đang đọc nguồn…' : 'Chưa có source.md.'}</div>}
+        </div>
+        <div data-panel="frames" hidden><div class="row" style="gap:6px;flex-wrap:wrap">{grids.map((g) => <a href={`/stories/${id}/${g}`} target="_blank"><img src={`/stories/${id}/${g}`} alt={g} style="height:220px;border-radius:6px" loading="lazy" /></a>)}</div></div>
+        <div data-panel="transcript" hidden><div class="reading">{transcript}</div></div>
+        <div data-panel="caption" hidden><div class="reading">{caption}</div></div>
+        {chapterTexts.map((t, i) => <div data-panel={`ch${i + 1}`} hidden><div class="reading">{t}</div></div>)}
+        <div data-panel="log" hidden><pre class="pre small">{log}</pre></div>
+      </div>
     </section>
 
-    {advanced && <section class="card">
-      <div class="card-head">
-        <h3 style="white-space:nowrap"><Icon name="photo" /> Nhân vật &amp; ảnh</h3>
-        <span class="small faint" style="text-align:right">{prov.key ? `Model ảnh: ${prov.name} · ${prov.model}` : 'Chưa có key model ảnh: copy prompt sang Gemini/ChatGPT rồi tải ảnh lên'}</span>
-      </div>
-      <div class="card-body stack">
-        {cast.length ? (
-          <div class="cast">{cast.map((c: any) => <div class="small"><b>{c.name}</b> · {c.age} · <span class="muted">{c.role}</span><div class="faint">{c.look}</div></div>)}</div>
-        ) : <p class="muted" style="margin:0">Chưa có hồ sơ nhân vật (truyện viết trước khi có bước dàn ý).</p>}
-        <div class="row" style="gap:6px">
-          <form method="post"><input type="hidden" name="action" value="cast" /><button class="btn btn-sm" disabled={!parts.length} data-wait="Đang gửi…">{cast.length ? 'Lập lại hồ sơ nhân vật' : 'Lập hồ sơ nhân vật'}</button></form>
-          {cast.length > 0 && <>
-            <form method="post"><input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="characters" />{prov.key && <input type="hidden" name="generate" value="1" />}<button class="btn btn-sm btn-primary" disabled={busy}>{prov.key ? 'Tạo ảnh nhân vật' : 'Prompt ảnh nhân vật'}</button></form>
-            <form method="post"><input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="blog" />{prov.key && <input type="hidden" name="generate" value="1" />}<button class="btn btn-sm" disabled={busy}>{prov.key ? 'Tạo bìa blog' : 'Prompt bìa blog'}</button></form>
-          </>}
-        </div>
-        {storyImgs.length > 0 && <div class="gallery">{storyImgs.map((im) => <ImageTile im={im} />)}</div>}
-        <div class="hint">Thứ tự nên làm: ảnh nhân vật trước (giữ mặt cố định), rồi “Khung hình + bìa” trong từng reel. Khung hình dùng ảnh nhân vật làm tham chiếu; đưa các ảnh này vào Muse/CapCut/Seedance làm ảnh đầu cho từng shot.</div>
-      </div>
-    </section>}
-
-    <section class="card">
-      <div class="card-head">
-        <h3><Icon name="video" /> Reels <span class="badge">{reels.length}</span></h3>
-        <div class="row">
-          <form method="post"><input type="hidden" name="action" value="auto" /><button class="btn btn-sm" disabled={!reels.some((r) => !r.page_id)}>Gợi ý Page</button></form>
-          <a class="btn btn-sm" href="/stories/new?tab=paste"><Icon name="plus" /> Dán reel</a>
-        </div>
-      </div>
-      {advanced && <form method="post" class="card-body row" style="border-bottom:1px solid var(--border)">
-        <input type="hidden" name="action" value="write-reels" />
-        <span class="small muted">Nhờ Claude viết 3 reel mới cho</span>
-        <select name="part" class="select input-sm" style="width:auto">{parts.map((p) => <option value={p.n} selected={p.n === Math.min(2, parts.length)}>Part {p.n}: {p.title}</option>)}</select>
-        <input name="notes" class="input input-sm grow" placeholder="Ghi chú thêm (tuỳ chọn)" style="min-width:160px" />
-        <button class="btn btn-sm btn-primary" disabled={!parts.length} data-wait="Đang gửi…"><Icon name="sparkles" /> Viết reel</button>
-      </form>}
-      <div class="card-body" style="border-bottom:1px solid var(--border)">
-        <label class="label">Comment đầu tiên (link Part 1)</label>
-        <div class="input-group">
-          <input id="cmt" class="input" readonly value={comment} />
-          <button type="button" class="btn" data-copy="#cmt"><Icon name="copy" /> Copy</button>
-        </div>
-        {!s.exported_at && <div class="hint" style="color:var(--orange-fg)">Chưa lên blog: worker chưa thấy các reel này cho tới khi truyện được duyệt.</div>}
-      </div>
-      {reels.length ? (
-        <div class="list">
-          {reels.map((r) => (
-            <div class="reel-row">
-              <div class="grow" style="min-width:260px">
-                <div class="row nowrap" style="align-items:flex-start">
-                  <span class="badge b-accent">{r.variant} · P{r.part}</span>
-                  <span class="strong">{r.hook}</span>
-                </div>
-                <div class="row small muted mt-1" style="gap:10px">
-                  <span class={`badge dot b-${statusColor(r.status)}`}>{statusLabel(r.status)}</span>
-                  {r.views != null && <span>{n(r.views)} view</span>}
-                  {r.result && <span class={`badge b-${RESULT[r.result][1]}`}>{RESULT[r.result][0]}</span>}
-                  {r.reel_url && <a href={r.reel_url} target="_blank" rel="noopener">Xem reel ↗</a>}
-                  {r.note && <span class="faint">{r.note}</span>}
-                </div>
-                <details class="small mt-2">
-                  <summary>Caption, ảnh bìa, prompt</summary>
-                  <div class="copybox mt-2">
-                    <div class="cover-text">{r.cover_text}</div>
-                    <div class="pre mt-2" id={`cap${r.id}`}>{r.caption}</div>
-                    <div class="pre mono muted mt-2" id={`pr${r.id}`}>{r.prompt}</div>
-                  </div>
-                </details>
-                <div class="row mt-2" style="gap:6px">
-                  <button type="button" class="btn btn-sm btn-primary" data-copy={`#pr${r.id}`}><Icon name="copy" /> Copy prompt video</button>
-                  <button type="button" class="btn btn-sm" data-copy={`#cap${r.id}`}><Icon name="copy" /> Copy caption</button>
-                  <button form={`redo${r.id}`} class="btn btn-sm" title="Chỉ viết lại prompt video (giữ truyện, hook, caption)"><Icon name="sparkles" /> Tạo lại prompt</button>
-                  <span class="small faint">{r.prompt.length} ký tự</span>
-                </div>
-                <form id={`redo${r.id}`} method="post" onsubmit="return confirm('Viết lại prompt video của reel này? Prompt hiện tại sẽ bị thay.')"><input type="hidden" name="action" value="redo-prompt" /><input type="hidden" name="reel" value={r.id} /></form>
-                {advanced && cast.length > 0 && (
-                  <form method="post" class="mt-2">
-                    <input type="hidden" name="action" value="images" /><input type="hidden" name="what" value="reel" /><input type="hidden" name="reel" value={r.id} />
-                    {prov.key && <input type="hidden" name="generate" value="1" />}
-                    <button class="btn btn-sm" disabled={busy}><Icon name="photo" /> {prov.key ? 'Tạo khung hình + bìa' : 'Prompt khung hình + bìa'}</button>
-                  </form>
-                )}
-                {advanced && reelImgs(r.id).length > 0 && <div class="gallery mt-2">{reelImgs(r.id).map((im) => <ImageTile im={im} />)}</div>}
-              </div>
-              <form method="post" class="assign">
-                <input type="hidden" name="action" value="assign" /><input type="hidden" name="reel" value={r.id} />
-                <select name="page" class="select input-sm" title="Page">
-                  <option value="">Chưa có Page</option>
-                  {(() => { const t = taken(r.part, r.id); return pages.map((p) => <option value={p.id} selected={p.id === r.page_id}>{p.name}{p.worker ? ` · ${p.worker}` : ''}{t.has(p.id) ? ' ⚠ đã có Part này' : ''}{!p.active ? ' · nghỉ' : ''}</option>); })()}
-                </select>
-                <select name="worker" class="select input-sm" title="Worker">
-                  <option value="">Chưa giao</option>
-                  {workers.map((w) => <option value={w.id} selected={w.id === r.worker_id}>{w.name}</option>)}
-                </select>
-                <select name="status" class="select input-sm" title="Trạng thái">
-                  {STATUS.map(([k, label]) => <option value={k} selected={k === r.status}>{label}</option>)}
-                </select>
-                <div class="row between">
-                  <label class="check" title="Bỏ qua cảnh báo trùng Page"><input type="checkbox" name="confirm" value="1" /> Vẫn giao</label>
-                  <span class="row" style="gap:4px">
-                    <button class="btn btn-sm btn-primary">Lưu</button>
-                    {(r.status === 'posted' || r.status === 'done') && <button form={`rp${r.id}`} class="btn btn-sm" title="Đăng video này lên một Page khác">Đăng lại</button>}
-                    <button form={`del${r.id}`} class="btn btn-sm btn-ghost btn-icon btn-danger" title="Xóa reel"><Icon name="trash" /></button>
-                  </span>
-                </div>
-              </form>
-              <form id={`rp${r.id}`} method="post"><input type="hidden" name="action" value="repost" /><input type="hidden" name="reel" value={r.id} /></form>
-              <form id={`del${r.id}`} method="post" onsubmit="return confirm('Xóa reel này?')"><input type="hidden" name="action" value="delete-reel" /><input type="hidden" name="reel" value={r.id} /></form>
+    {story && (
+      <section class="card" data-panel="story" hidden={mainTab !== 'story'}>
+        <div class="card-body" data-tabs="parts" data-default={review && j.status === 'draft' ? 'review' : 'p1'}>
+          <div class="chips">
+            {review && <button type="button" class="chip" data-tab="review">Biên tập · {review.score}/10<small>{issueCount ? `${issueCount} ghi chú` : 'Không có lỗi'}</small></button>}
+            {parts.map((p) => <button type="button" class="chip" data-tab={`p${p.n}`}>Part {p.n} · {words(p.text)} từ<small>{p.title}</small></button>)}
+            <button type="button" class="chip" data-tab="edit">Sửa story.md<small>Tiêu đề, mô tả, nội dung</small></button>
+          </div>
+          {review && (
+            <div data-panel="review" hidden>
+              <div class="row mb-2"><span class={`badge b-${review.score >= 8 ? 'green' : review.score >= 6 ? 'yellow' : 'red'}`}>Điểm {review.score}/10</span>{!review.adsense_ok && <span class="badge b-red">AdSense?</span>}<span class="grow">{review.verdict}</span></div>
+              <ul style="margin:0;padding-left:18px;line-height:1.6">
+                {(review.checks ?? []).map((c: string) => <li>{c}</li>)}
+                {(review.issues ?? []).map((i: any) => <li><b>P{i.part} · {i.kind}</b>: {i.problem}</li>)}
+              </ul>
+              {review.applied?.length > 0 && <div class="small faint mt-2">Biên tập viên đã tự sửa {review.applied.length} chỗ.</div>}
+            </div>
+          )}
+          {parts.map((p) => (
+            <div data-panel={`p${p.n}`} hidden>
+              <h3 class="mb-2">Part {p.n}: {p.title}</h3>
+              {p.n === 1 && <p class="muted">{story.description}</p>}
+              <div class="reading">{p.text}</div>
             </div>
           ))}
+          <form data-panel="edit" hidden method="post" action="#story" class="stack">
+            <textarea name="text" rows="28" class="textarea mono">{storyMd}</textarea>
+            <div class="row">
+              <button name="action" value="save-story" class="btn btn-primary" disabled={runningNow}><Icon name="check" /> Lưu story.md</button>
+              <span class="grow"></span>
+              <button name="action" value="rewrite" class="btn btn-ghost" disabled={runningNow} onclick="return confirm('Viết lại từ source.md? story.md và reel-prompt.md hiện có sẽ bị thay.')">Viết lại cả truyện</button>
+            </div>
+          </form>
         </div>
-      ) : <div class="empty">Chưa có reel. Bấm “Viết reel” ở trên, hoặc dán khối “=== REEL A ===” kèm <code>slug: {s.slug}</code> ở mục Dán thủ công.</div>}
-    </section>
+      </section>
+    )}
 
-    <form method="post" class="card">
-      <input type="hidden" name="action" value="save" />
-      <div class="card-head"><h3><Icon name="book" /> Nội dung truyện</h3></div>
-      <div class="card-body stack">
-        <div class="grid" style="grid-template-columns:2fr 1fr">
-          <div class="field"><label class="label">Tiêu đề</label><input name="title" class="input" value={s.title} /></div>
-          <div class="field"><label class="label">Thể loại</label><input name="genre" class="input" value={s.genre} /></div>
+    {reel && (
+      <section class="card" data-panel="reel" hidden={mainTab !== 'reel'}>
+        <div class="card-body" data-tabs="reel" data-default="prompt">
+          <div class="chips">
+            <button type="button" class="chip" data-tab="prompt">Prompt video<small>{reel.prompt.length} ký tự → CapCut</small></button>
+            <button type="button" class="chip" data-tab="hook">Hook<small>{reel.hook}</small></button>
+            <button type="button" class="chip" data-tab="caption">Caption<small>{words(reel.caption)} từ</small></button>
+            <button type="button" class="chip" data-tab="comment">Comment<small>Link Part 1</small></button>
+            <button type="button" class="chip" data-tab="edit">Sửa file<small>reel-prompt.md</small></button>
+          </div>
+          {reelIssues.length > 0 && <div class="alert alert-warn"><ul style="margin:0;padding-left:18px">{reelIssues.map((x) => <li>{x}</li>)}</ul></div>}
+          {[['prompt', reel.prompt], ['hook', reel.hook], ['caption', reel.caption], ['comment', reel.comment ?? '']].map(([k, text]) => (
+            <div data-panel={k} hidden class="stack">
+              <div><button type="button" class="btn btn-primary btn-sm" data-copy={`#r-${k}`}><Icon name="copy" /> Copy</button></div>
+              <pre class="pre copybox" id={`r-${k}`}>{text}</pre>
+              {k === 'prompt' && (
+                <div class="row">
+                  {!thumb && <span class="hint grow">Tạo thumbnail rồi tải nó lên CapCut làm @Image1 để video giống ảnh bìa.</span>}
+                  <form method="post"><input type="hidden" name="action" value="redo-prompt" /><button class="btn btn-ghost btn-sm" disabled={runningNow}><Icon name="sparkles" /> Viết lại prompt video</button></form>
+                </div>
+              )}
+            </div>
+          ))}
+          <form data-panel="edit" hidden method="post" action="#reel" class="stack">
+            <textarea name="text" rows="24" class="textarea mono">{reelMd}</textarea>
+            <div><button name="action" value="save-reel" class="btn btn-primary" disabled={runningNow}><Icon name="check" /> Lưu</button></div>
+          </form>
         </div>
-        <div class="field"><label class="label">Mô tả (teaser trên blog)</label><input name="description" class="input" value={s.description} /></div>
-        <div class="field">
-          <label class="label">Nội dung · mỗi phần bắt đầu bằng "## Part N: Tên phần"</label>
-          <textarea name="body" rows="18" class="textarea mono">{s.body}</textarea>
-          <div class="row mt-2" style="gap:4px">{parts.map((p) => { const w = p.text.split(/\s+/).length; return <span class={`badge ${w > 3000 ? 'b-red' : ''}`}>P{p.n} · {w} từ</span>; })}</div>
+      </section>
+    )}
+
+    {reel && story && (
+      <section class="card" data-panel="thumb" hidden={mainTab !== 'thumb'}>
+        <div class="card-body stack">
+          {thumb ? (
+            <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
+              <a href={`/stories/${id}/${thumb}`} target="_blank"><img src={`/stories/${id}/${thumb}?v=${j.updated_at}`} alt="thumbnail" style="width:480px;max-width:100%;border-radius:8px" /></a>
+              <div class="stack">
+                <a class="btn btn-sm" href={`/stories/${id}/${thumb}`} download={`${j.slug || id}.${thumb.split('.').pop()}`}><Icon name="download" /> Tải ảnh để đưa vào CapCut</a>
+                <span class="hint">Ảnh này là bìa blog và là @Image1 của prompt video.</span>
+              </div>
+            </div>
+          ) : <div class="muted">Chưa có thumbnail. Ảnh dùng làm bìa blog và làm @Image1 cho video.</div>}
+          <div class="row" style="flex-wrap:wrap">
+            <form method="post" action="#thumb"><input type="hidden" name="action" value="thumb" />
+              <button class="btn btn-primary" disabled={runningNow || !provider} title={provider ? '' : 'Thêm GEMINI_API_KEY hoặc OPENAI_API_KEY vào cms/.env'}><Icon name="photo" /> {thumb ? 'Tạo lại ảnh' : 'Tạo ảnh'}</button>
+            </form>
+            <form method="post" action="#thumb" enctype="multipart/form-data" class="row">
+              <input type="hidden" name="action" value="upload-thumb" />
+              <input type="file" name="image" accept="image/png,image/jpeg,image/webp" class="input" style="padding-top:5px;width:250px" />
+              <button class="btn" disabled={runningNow}><Icon name="upload" /> Tải ảnh lên</button>
+            </form>
+          </div>
+          <details>
+            <summary class="small muted" style="cursor:pointer">Prompt ảnh{provider ? '' : ' (chưa có key: copy sang Gemini / ChatGPT, tải ảnh về rồi tải lên)'}</summary>
+            <div class="mt-2"><button type="button" class="btn btn-sm" data-copy="#img-prompt"><Icon name="copy" /> Copy</button></div>
+            <pre class="pre copybox mt-2" id="img-prompt">{imgPrompt}</pre>
+          </details>
         </div>
-      </div>
-      <div class="card-foot"><button class="btn btn-primary"><Icon name="check" /> Lưu</button></div>
-    </form>
+      </section>
+    )}
   </div>
 </Layout>
-<style>
-  .issues { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
-  .cast { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .gallery { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(130px, 150px)); }
-  .reel-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
-  .assign { display: grid; gap: 6px; width: 280px; flex: none; }
-</style>

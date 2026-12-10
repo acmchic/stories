@@ -56,7 +56,8 @@ export async function storeAsset(job, dir, input) {
 }
 export function srtFor(variant) {
   const time = n => { const ms = Math.round(n*1000); return `${String(Math.floor(ms/3600000)).padStart(2,'0')}:${String(Math.floor(ms/60000)%60).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')},${String(ms%1000).padStart(3,'0')}`; };
-  return variant.shots.map((s,i)=>`${i+1}\n${time(s.start)} --> ${time(s.end)}\n${s.caption}\n`).join('\n');
+  const cues = variant.dialogue?.length ? variant.dialogue : variant.shots;
+  return cues.map((s,i)=>`${i+1}\n${time(s.start)} --> ${time(s.end)}\n${s.line || s.caption}\n`).join('\n');
 }
 export async function renderAnimatic(job, dir, variantId) {
   const variant = job.creative?.variants?.find(v => v.id === variantId);

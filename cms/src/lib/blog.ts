@@ -29,7 +29,7 @@ async function ensureDevServer(dir: string, env: NodeJS.ProcessEnv) {
 export async function exportToBlog(s: { slug: string; title: string; description: string; genre: string; body: string; cover?: string }) {
   const dir = blogDir();
   await fs.mkdir(path.join(dir, 'seed', 'images'), { recursive: true });
-  // Uploaded cover (data/covers/<id>.<ext>) goes next to the seed file; the seeder resizes it to 1200x675 webp
+  // Optional cover image goes next to the seed file; the seeder resizes it to 1200x675 webp
   let cover = '';
   if (s.cover) {
     cover = `images/${s.slug}${path.extname(s.cover)}`;
@@ -50,6 +50,19 @@ export async function exportToBlog(s: { slug: string; title: string; description
     out += '\n' + (stdout + stderr).trim().split('\n').slice(-10).join('\n');
   }
   return out;
+}
+
+/** Take a story off the blog: seed file, generated content and cover; live blogs are rebuilt and deployed. */
+export async function removeFromBlog(slug: string) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) return;
+  const dir = blogDir();
+  const imgs = (await fs.readdir(path.join(dir, 'seed', 'images')).catch(() => [] as string[])).filter((f) => path.parse(f).name === slug);
+  for (const p of [`seed/${slug}.md`, `src/content/stories/${slug}.md`, `src/content/parts/${slug}`, `src/assets/covers/${slug}.webp`, ...imgs.map((f) => `seed/images/${f}`)])
+    await fs.rm(path.join(dir, p), { recursive: true, force: true });
+  if (blogEnv() !== 'live') return; // astro dev picks up deleted files by itself
+  const env = { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` };
+  await sh('npm run build', { cwd: dir, env, maxBuffer: 20e6, timeout: 10 * 60_000 });
+  if (process.env.BLOG_DEPLOY_CMD) await sh(process.env.BLOG_DEPLOY_CMD, { cwd: dir, env, maxBuffer: 20e6, timeout: 10 * 60_000 });
 }
 
 export const part1Url = (slug: string) => `${blogUrl()}/stories/${slug}/part-1/`;

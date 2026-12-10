@@ -4,5 +4,5 @@ description: "My sister planned her whole wedding without telling me. When I fou
 genre: "Family Drama"
 cover: ../../assets/covers/the-wedding-i-wasnt-invited-to.webp
 parts: 7
-publishedAt: 2026-12-02
+publishedAt: 2026-12-04
 ---

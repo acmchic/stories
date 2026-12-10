@@ -44,47 +44,11 @@ export function toSeedFile(s: { title: string; description: string; genre: strin
   return `---\ntitle: ${q(s.title)}\ndescription: ${q(s.description)}\ngenre: ${q(s.genre)}\n${cover}---\n\n${s.body.trim()}\n`;
 }
 
-/** Minimal RFC4180 CSV parser (quotes, escaped quotes, CRLF, BOM). */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], f = '', q = false;
-  text = text.replace(/^﻿/, '');
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
-      else f += c;
-    } else if (c === '"') q = true;
-    else if (c === ',') { row.push(f); f = ''; }
-    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
-    else if (c !== '\r') f += c;
-  }
-  if (f || row.length) { row.push(f); rows.push(row); }
-  return rows.filter((r) => r.some((x) => x.trim()));
-}
-
-/** Stable id for a reel/video URL: the longest digit run (Facebook video/reel id). */
-export const videoId = (url: string) => (String(url).match(/\d{8,}/g) ?? []).sort((a, b) => b.length - a.length)[0] ?? String(url).trim();
-
-/** Map Meta Business Suite export rows to {id, views}. Finds link + views columns by header name. */
-export function viewsFromCsv(text: string) {
-  const [head, ...rows] = parseCsv(text);
-  if (!head) return [];
-  const h = head.map((x) => x.toLowerCase());
-  const li = h.findIndex((x) => /permalink|link|url/.test(x));
-  const ii = h.findIndex((x) => /^(post id|video id|id)$/.test(x.trim()));
-  const vi = h.findIndex((x) => /views|plays/.test(x));
-  if (vi < 0 || (li < 0 && ii < 0)) throw new Error('CSV needs a link/permalink (or Post ID) column and a Views/Plays column');
-  return rows
-    .map((r) => ({ id: videoId(r[li >= 0 ? li : ii] ?? ''), views: Number(String(r[vi]).replace(/[^\d]/g, '')) || 0 }))
-    .filter((r) => r.id);
-}
-
 // ---------- Paste-in from Claude ----------
 
 const REEL_RE = /^[ \t]*\**[ \t]*={2,}[ \t]*REEL[ \t]+([A-Z0-9]+)[ \t]*={2,}\**[ \t]*$/gim;
-const REEL_KEYS = ['part', 'hook', 'cover_text', 'caption', 'prompt'] as const;
-export type ReelDraft = { variant: string; part: number; hook: string; cover_text: string; caption: string; prompt: string };
+const REEL_KEYS = ['part', 'hook', 'cover_text', 'comment', 'caption', 'prompt'] as const;
+export type ReelDraft = { variant: string; part: number; hook: string; cover_text: string; comment?: string; caption: string; prompt: string };
 
 /** "key: value" blocks; a value runs until the next known key line. */
 function keyed(text: string, keys: readonly string[]) {
@@ -99,13 +63,17 @@ function keyed(text: string, keys: readonly string[]) {
 }
 const unfence = (t: string) => { const b = codeBlocks(t); return (b.length === 1 && t.trim().startsWith('```') ? b[0] : t).trim(); };
 
+/** Reel draft → "=== REEL A ===" block (the reel-prompt.md file; parseReels reads it back). */
+export const reelBlock = (r: ReelDraft) =>
+  `=== REEL ${r.variant} ===\npart: ${r.part}\nhook: ${r.hook}\ncover_text: ${r.cover_text}\ncomment: ${r.comment ?? ''}\ncaption:\n${r.caption.trim()}\n\nprompt:\n${r.prompt.trim()}\n`;
+
 /** "=== REEL A ===" sections → reel drafts. */
 export function parseReels(text: string): ReelDraft[] {
   const parts = text.split(REEL_RE);
   const out: ReelDraft[] = [];
   for (let i = 1; i < parts.length; i += 2) {
     const k = keyed(parts[i + 1], REEL_KEYS);
-    out.push({ variant: parts[i].toUpperCase(), part: Number(k.part) || 1, hook: k.hook ?? '', cover_text: k.cover_text ?? '', caption: k.caption ?? '', prompt: k.prompt ?? '' });
+    out.push({ variant: parts[i].toUpperCase(), part: Number(k.part) || 1, hook: k.hook ?? '', cover_text: k.cover_text ?? '', comment: k.comment ?? '', caption: k.caption ?? '', prompt: k.prompt ?? '' });
   }
   return out;
 }
@@ -132,18 +100,6 @@ export function parseClaude(text: string) {
   }
   if (!story && !reels.length) throw new Error('Không thấy truyện ("## Part 1: …") hay khối "=== REEL A ===" nào trong nội dung đã dán');
   return { story, reels, slug: story?.slug ?? (meta.slug ? slugify(meta.slug) : '') };
-}
-
-// ---------- Reel results ----------
-
-/**
- * Win / normal / fail for a reel's views, against the average of the Page's earlier measured reels
- * (or the whole account's when the Page has fewer than 3). No history at all: fixed 1,000 / 200.
- */
-export function reelResult(views: number, pageAvg: number | null, pageCount: number, globalAvg: number | null) {
-  const avg = pageCount >= 3 && pageAvg != null ? pageAvg : globalAvg;
-  if (avg == null || avg <= 0) return views >= 1000 ? 'win' : views < 200 ? 'fail' : 'normal';
-  return views > avg ? 'win' : views < avg / 3 ? 'fail' : 'normal';
 }
 
 // ---------- Editor helpers (pipeline.ts) ----------

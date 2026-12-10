@@ -7,7 +7,7 @@ import { exec, produce, renderVideo, generateImage, regenerateReelPrompt, auditC
 import { normalizePrompts } from './prompt-format.mjs';
 import { templates, resolveTemplates, TEMPLATE_VERSION } from './lib/templates.mjs';
 import { tools, bestPractices, policySources, researchDate } from './lib/tools.mjs';
-import { HttpError, validateInput, validateStory, reviewKeys, checklist, slugFor, trackedUrl, metricSummary } from './lib/domain.mjs';
+import { HttpError, validateInput, validateStory, reviewKeys, checklist, slugFor, trackedUrl, reelComment, metricSummary } from './lib/domain.mjs';
 import { storeAsset, renderAnimatic, srtFor, stampFictionVideo } from './lib/media.mjs';
 import { storyMarkdown, campaignPack } from './lib/export.mjs';
 
@@ -17,8 +17,21 @@ const jobs = new Map(), active = new Set(), saves = new Map();
 let publishing = false;
 const password = process.env.STUDIO_PASSWORD;
 const port = Number(process.env.PORT || 4411);
-const origin = process.env.STUDIO_ORIGIN || `http://127.0.0.1:${port}`;
-if (process.env.STUDIO_ORIGIN && !['localhost','127.0.0.1'].includes(new URL(origin).hostname) && !password) throw new Error('STUDIO_ORIGIN công khai cần STUDIO_PASSWORD trước khi chạy');
+const localOrigins = new Map(['127.0.0.1','localhost'].map(host => {
+  const url = new URL(`http://${host}:${port}`);
+  return [url.origin,url.host];
+}));
+const studioUrl = new URL(process.env.STUDIO_ORIGIN || `http://127.0.0.1:${port}`);
+if (!['http:','https:'].includes(studioUrl.protocol) || studioUrl.pathname !== '/' || studioUrl.search || studioUrl.hash || studioUrl.username || studioUrl.password) throw new Error('STUDIO_ORIGIN chỉ gồm giao thức, hostname và cổng (nếu có)');
+const origin = studioUrl.origin;
+if (!['localhost','127.0.0.1'].includes(studioUrl.hostname) && !password) throw new Error('STUDIO_ORIGIN công khai cần STUDIO_PASSWORD trước khi chạy');
+function validPostOrigin(req) {
+  const requestOrigin = req.headers.origin;
+  // In local mode accept either loopback spelling, but only when it matches the request host.
+  if (localOrigins.has(origin)) return localOrigins.has(requestOrigin) && req.headers.host === localOrigins.get(requestOrigin);
+  // A configured reverse proxy can rewrite Host; trust only the exact configured Origin.
+  return requestOrigin === origin;
+}
 const blogOrigin = new URL(process.env.BLOG_ORIGIN || 'https://secret.gameofdrama.com').origin;
 async function save(job) {
   // Serialize immutable snapshots: progress, media and review can never race on job.json.tmp.
@@ -41,7 +54,7 @@ for (const id of await readdir(root)) {
     jobs.set(id,job);
   } catch (e) { console.error(`Bỏ qua bản ghi hỏng ${id}: ${e.message}`); }
 }
-function view(job) { return { ...job,slug:slugFor(job),busy:active.has(job.id),checklist:checklist(job),trackedLinks:Object.fromEntries(['A','B','C'].map(v=>[v,trackedUrl(job,v)])) }; }
+function view(job) { return { ...job,slug:slugFor(job),busy:active.has(job.id),checklist:checklist(job),trackedLinks:Object.fromEntries(['A','B','C'].map(v=>[v,trackedUrl(job,v)])),reelComments:Object.fromEntries(['A','B','C'].map(v=>[v,reelComment(job,v)])) }; }
 async function readJSON(req, max = 300000) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415,'Cần gửi JSON');
   const chunks = []; let size = 0;
@@ -78,7 +91,7 @@ const server = createServer(async(req,res)=>{
     if (actual.length !== expected.length || !timingSafeEqual(actual,expected)) { res.setHeader('www-authenticate','Basic realm="Drama Studio"'); return reply(401,{ error:'Cần đăng nhập' }); }
   }
   try {
-    if (req.method === 'POST' && req.headers.origin !== origin) throw new HttpError(403,'Origin không hợp lệ');
+    if (req.method === 'POST' && !validPostOrigin(req)) throw new HttpError(403,'Origin không hợp lệ');
     const url = new URL(req.url,origin);
     if (req.method === 'GET') {
       const asset = assets.get(url.pathname) || (/^\/(?:stories(?:\/[a-f0-9-]{36})?|tools|templates)\/?$/.test(url.pathname)?assets.get('/'):null);
@@ -186,14 +199,14 @@ const server = createServer(async(req,res)=>{
       const norm = s=>s.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase();
       if (job.distribution.some(d=>d.id !== existing?.id && norm(d.page) === norm(page))) throw new HttpError(409,'Page này đã có một biến thể của truyện. Không đăng lặp cùng truyện trên cùng Page.');
       const metrics = {};
-      for (const key of ['views','threeSecondViews','completedViews','linkClicks','landingSessions','part2Readers','pageviews','revenue','cost']) {
-        const n = Number(body.metrics?.[key] ?? 0); if (!Number.isFinite(n) || n < 0 || n > 1e12) throw new HttpError(400,'Chỉ số phải là số không âm'); metrics[key] = n;
+      for (const key of ['views','threeSecondViews','completedViews','linkClicks','landingSessions','nextPartReaders','pageviews','revenue','cost']) {
+        const n = Number(body.metrics?.[key] ?? (key === 'nextPartReaders' ? body.metrics?.part2Readers : undefined) ?? 0); if (!Number.isFinite(n) || n < 0 || n > 1e12) throw new HttpError(400,'Chỉ số phải là số không âm'); metrics[key] = n;
       }
       let postedUrl = '';
       if (body.postedUrl) { let u; try { u = new URL(body.postedUrl); } catch { throw new HttpError(400,'Link bài đăng không hợp lệ'); } if (u.protocol !== 'https:' || !['facebook.com','www.facebook.com','web.facebook.com','m.facebook.com','fb.watch'].includes(u.hostname)) throw new HttpError(400,'Chỉ nhận link bài đăng Facebook'); postedUrl = u.href; }
       const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null;
       if (scheduledAt && !Number.isFinite(scheduledAt.getTime())) throw new HttpError(400,'Thời gian không hợp lệ');
-      const entry = { id:existing?.id || randomUUID(),page,variant,postedUrl,scheduledAt:scheduledAt?.toISOString() || '',metrics,summary:metricSummary(metrics),link:trackedUrl(job,variant,page),updatedAt:new Date().toISOString(),note:String(body.note || '').slice(0,2000) };
+      const entry = { id:existing?.id || randomUUID(),page,variant,postedUrl,scheduledAt:scheduledAt?.toISOString() || '',metrics,summary:metricSummary(metrics),link:trackedUrl(job,variant,page),comment:reelComment(job,variant,page),updatedAt:new Date().toISOString(),note:String(body.note || '').slice(0,2000) };
       if (existing) Object.assign(existing,entry); else job.distribution.push(entry);
       await save(job); return reply(200,view(job));
     }
@@ -216,13 +229,18 @@ const server = createServer(async(req,res)=>{
         await writeFile(path.join(blog,'seed',slug+'.md'),markdown);
         const opts = { cwd:blog,timeout:600000,maxBuffer:4*1024*1024,env:{ ...process.env,SITE_URL:blogOrigin } };
         await exec('npm',['run','seed'],opts); await exec('npm',['run','build'],opts); await exec('/bin/sh',['-c',process.env.BLOG_DEPLOY_CMD],opts);
-        const live = blogOrigin+'/stories/'+slug+'/part-1/';
-        const check = await fetch(live,{ signal:AbortSignal.timeout(20000),redirect:'error' });
-        const body = await check.text();
-        const canonicalTag = body.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
-        const canonical = canonicalTag?.match(/\bhref=["']([^"']+)["']/i)?.[1];
-        if (!check.ok || canonical !== live) throw new Error('Deploy đã chạy nhưng chưa xác minh canonical của Part 1 trên production');
-        job.status = 'published'; job.published = live; job.publishedAt = new Date().toISOString(); job.publishState = 'done';
+        const targetPart = job.input?.landingPart || 1;
+        const parts = {};
+        for (const part of targetPart === 2 ? [1,2] : [1]) {
+          const live = blogOrigin+'/stories/'+slug+'/part-'+part+'/';
+          const check = await fetch(live,{ signal:AbortSignal.timeout(20000),redirect:'error' });
+          const body = await check.text();
+          const canonicalTag = body.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
+          const canonical = canonicalTag?.match(/\bhref=["']([^"']+)["']/i)?.[1];
+          if (!check.ok || canonical !== live) throw new Error('Deploy đã chạy nhưng chưa xác minh canonical của Part '+part+' trên production');
+          parts[part] = live;
+        }
+        job.status = 'published'; job.published = parts[targetPart]; job.publishedParts = parts; job.publishedAt = new Date().toISOString(); job.publishState = 'done';
       } catch(e) { job.publishState = 'error'; job.publishStateError = e.message.split('\n')[0].slice(0,500); }
       finally { publishing = false; active.delete(job.id); await save(job).catch(console.error); }
     })();

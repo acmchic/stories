@@ -1,0 +1,620 @@
+{
+  "by": "Codex",
+  "shots": [
+    {
+      "id": "shot_001",
+      "time": "0.00-2.58",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Very polished skin and controlled movement suggest generation, but facial identity and suit geometry remain plausible; no decisive artifact in this sheet.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "A dark-haired man in a black suit and open white shirt looks down toward a pregnant woman in a cream cardigan in a sunlit corridor.",
+      "narrative": {
+        "role": "hook",
+        "point": "An unexpected reunion starts with the man noticing the pregnancy."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. A dark-haired man in a black suit and open white shirt looks down toward a pregnant woman in a cream cardigan in a sunlit corridor. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "A dark-haired man in a black suit and open white shirt looks down toward a pregnant woman in a cream cardigan in a sunlit corridor. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "A dark-haired man in a black suit and open white shirt looks down toward a pregnant woman in a cream cardigan in a sunlit corridor. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Concern",
+        "intensity": "mid",
+        "face": "Brows draw together and gaze shifts down.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_002",
+      "time": "2.58-4.71",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Tear and skin have a highly polished appearance; hair and face remain coherent. Live footage remains a plausible alternative.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Close-up of the woman looking up with wet eyes and a tear on her cheek.",
+      "narrative": {
+        "role": "mood",
+        "point": "A reaction close-up establishes emotional stakes."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Close-up of the woman looking up with wet eyes and a tear on her cheek. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Close-up of the woman looking up with wet eyes and a tear on her cheek. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Close-up of the woman looking up with wet eyes and a tear on her cheek. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Woman",
+        "emotion": "Sadness",
+        "intensity": "mid",
+        "face": "Wet eyes, raised inner brows and pressed lips.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_003",
+      "time": "4.71-7.38",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "The foot placement and elongated trailing leg during the kneeling transition look unusually smooth and awkward; not conclusive from sampled frames.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Full-body side view: the man steps forward and lowers onto one knee in front of the pregnant woman beside large windows.",
+      "narrative": {
+        "role": "turn",
+        "point": "The powerful character becomes physically vulnerable."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Full-body side view: the man steps forward and lowers onto one knee in front of the pregnant woman beside large windows. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Full-body side view: the man steps forward and lowers onto one knee in front of the pregnant woman beside large windows. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Full-body side view: the man steps forward and lowers onto one knee in front of the pregnant woman beside large windows. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Tenderness",
+        "intensity": "mid",
+        "face": "He bends his knees and looks up at her.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_004",
+      "time": "7.38-10.04",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Finger lettering and tattoo shapes appear to change with the movement; perspective and compression can also affect them. Photorealistic texture argues against conventional clean 3D.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Detail of a tattooed male hand approaching and resting on the cream fabric over the pregnant belly; her hand rests above it.",
+      "narrative": {
+        "role": "proof",
+        "point": "A tactile insert makes the connection to the child concrete."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Detail of a tattooed male hand approaching and resting on the cream fabric over the pregnant belly; her hand rests above it. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Detail of a tattooed male hand approaching and resting on the cream fabric over the pregnant belly; her hand rests above it. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Detail of a tattooed male hand approaching and resting on the cream fabric over the pregnant belly; her hand rests above it. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": null
+    },
+    {
+      "id": "shot_005",
+      "time": "10.04-11.96",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Facial expression changes independently, ruling out a simple still-image pan; skin stays unusually uniform. No reliable source identification.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Close-up: the woman gives a small tearful smile, then furrows her brow and moves her lips.",
+      "narrative": {
+        "role": "turn",
+        "point": "Relief gives way to an unresolved grievance."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Close-up: the woman gives a small tearful smile, then furrows her brow and moves her lips. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Close-up: the woman gives a small tearful smile, then furrows her brow and moves her lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Close-up: the woman gives a small tearful smile, then furrows her brow and moves her lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Woman",
+        "emotion": "Distress",
+        "intensity": "mid",
+        "face": "Smile recedes, brows crease and lips part.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_006",
+      "time": "11.96-14.33",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Independent mouth and eye motion; identity and collar remain coherent. AI is a stylistic inference rather than proof.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Low-angle close-up of the man looking up, furrowing his brow and moving his lips.",
+      "narrative": {
+        "role": "context",
+        "point": "The reverse angle registers surprise and confusion."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Low-angle close-up of the man looking up, furrowing his brow and moving his lips. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Low-angle close-up of the man looking up, furrowing his brow and moving his lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Low-angle close-up of the man looking up, furrowing his brow and moving his lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Confusion",
+        "intensity": "mid",
+        "face": "Brows tighten; lips open while gaze stays upward.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_007",
+      "time": "14.33-16.38",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Hair and facial texture remain smooth across expression changes; no unmistakable anatomical failure in these samples.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Close-up of the woman with widened eyes, tense brows and moving lips.",
+      "narrative": {
+        "role": "info",
+        "point": "Her reaction intensifies the misunderstanding."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Close-up of the woman with widened eyes, tense brows and moving lips. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Close-up of the woman with widened eyes, tense brows and moving lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Close-up of the woman with widened eyes, tense brows and moving lips. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Woman",
+        "emotion": "Anxiety",
+        "intensity": "mid",
+        "face": "Eyes widen, brows rise and lips part.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_008",
+      "time": "16.38-17.88",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Background face is simplified and the standing motion is unusually smooth; depth-of-field and compression remain alternative explanations.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Over the woman\u2019s shoulder, the man rises from kneeling; a suited bodyguard stands behind him.",
+      "narrative": {
+        "role": "turn",
+        "point": "The intimate exchange becomes a confrontation."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Over the woman\u2019s shoulder, the man rises from kneeling; a suited bodyguard stands behind him. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Over the woman\u2019s shoulder, the man rises from kneeling; a suited bodyguard stands behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Over the woman\u2019s shoulder, the man rises from kneeling; a suited bodyguard stands behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Suspicion",
+        "intensity": "mid",
+        "face": "He rises with a tightened jaw and fixed gaze.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_009",
+      "time": "17.88-19.62",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Bodyguard facial details shift as the foreground turns; plausible focus and occlusion effects prevent certainty.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "The standing man turns his head and upper body toward the bodyguard behind him.",
+      "narrative": {
+        "role": "turn",
+        "point": "Attention shifts toward a possible third-party cause."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. The standing man turns his head and upper body toward the bodyguard behind him. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "The standing man turns his head and upper body toward the bodyguard behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "The standing man turns his head and upper body toward the bodyguard behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Suspicion",
+        "intensity": "mid",
+        "face": "He turns sideways toward the guard.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_010",
+      "time": "19.62-21.88",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "Eyelids and gaze visibly move independently: this is not merely a static image with camera motion. AI versus filmed performance remains uncertain.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Close-up of the short-haired bodyguard in a black tie and clear earpiece; he closes his eyes and lowers his gaze.",
+      "narrative": {
+        "role": "mood",
+        "point": "The guard\u2019s reaction sustains suspicion."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Close-up of the short-haired bodyguard in a black tie and clear earpiece; he closes his eyes and lowers his gaze. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Close-up of the short-haired bodyguard in a black tie and clear earpiece; he closes his eyes and lowers his gaze. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Close-up of the short-haired bodyguard in a black tie and clear earpiece; he closes his eyes and lowers his gaze. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Bodyguard",
+        "emotion": "Tension",
+        "intensity": "mid",
+        "face": "Eyes close and gaze drops; jaw stays set.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_011",
+      "time": "21.88-24.54",
+      "label_probs": {
+        "ai_video": 0.72,
+        "film_footage": 0.23,
+        "live_action": 0.05
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "The partially occluded woman\u2019s face shifts between samples; occlusion and focus offer alternatives. Stylized skin alone cannot establish AI.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Reverse medium shot: the dark-haired man faces the guard, brows furrowed and mouth moving; the woman is partly visible behind him.",
+      "narrative": {
+        "role": "hook",
+        "point": "The unresolved confrontation creates a cliffhanger."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "Photorealistic vertical cinematic drama still. Reverse medium shot: the dark-haired man faces the guard, brows furrowed and mouth moving; the woman is partly visible behind him. Natural skin and fabric texture, soft window daylight, neutral warm cream palette, shallow depth of field. Consistent character reference images.",
+        "video_prompt": "Reverse medium shot: the dark-haired man faces the guard, brows furrowed and mouth moving; the woman is partly visible behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "video_prompt_en": "Reverse medium shot: the dark-haired man faces the guard, brows furrowed and mouth moving; the woman is partly visible behind him. Restrained facial acting, coherent hands and clothing, stable camera and natural secondary motion.",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": {
+        "who": "Man",
+        "emotion": "Anger",
+        "intensity": "mid",
+        "face": "Brows knit and mouth opens before settling into a hard stare.",
+        "body": "",
+        "arc": [],
+        "voice": "",
+        "key": true,
+        "move": "",
+        "movers": 0,
+        "full_body": null,
+        "backdrop": "",
+        "en": ""
+      }
+    },
+    {
+      "id": "shot_012",
+      "time": "24.54-25.04",
+      "label_probs": {
+        "static_hold": 1.0
+      },
+      "image_source": "unknown",
+      "evidence": [
+        "A uniform black field is a static end card, not evidence of generated footage.",
+        "Reviewed sampled keyframes only; no AIGC provenance or original project supplied."
+      ],
+      "description": "Black end frame.",
+      "narrative": {
+        "role": "mood",
+        "point": "The clip ends on black."
+      },
+      "embedded_assets": [],
+      "ai_edits": [],
+      "same_clip_as": null,
+      "replication": {
+        "image_prompt": "",
+        "video_prompt": "",
+        "video_prompt_en": "",
+        "motion_prompt": "",
+        "motion_prompt_en": ""
+      },
+      "performance": null
+    }
+  ],
+  "aspects": {
+    "lighting": {
+      "lighting_overall": "Soft window daylight look; this describes rendered appearance, not a verified physical lighting setup."
+    },
+    "editing": {
+      "editing": "Hard cuts, alternating reaction close-ups, a wide kneeling action, a hand insert, and a final black frame. A possible continuous action is split at about 17.9s."
+    },
+    "format": {
+      "format": "Vertical romantic-drama teaser."
+    },
+    "camera": {
+      "gear_guess": "Actual camera or generation model cannot be identified from frames.",
+      "setups": "One visible corridor, multiple virtual or physical angles."
+    }
+  },
+  "story": {
+    "summary": "A short romantic-drama reunion moves from pregnancy and tenderness to suspicion of a bodyguard. Plot names come from post metadata, not transcribed dialogue.",
+    "hook": "0\u20132.6s: the man looks toward the pregnant woman, creating an immediate relationship question.",
+    "highlights": [
+      "4.7\u201310s: kneeling followed by a hand-on-belly insert turns status into vulnerability.",
+      "10\u201316.4s: alternating close-ups move from relief toward tension.",
+      "17.9\u201324.5s: a turn toward the guard and reaction close-up delay the answer until after the clip."
+    ]
+  },
+  "cast": {
+    "style": "Photorealistic cinematic appearance, smooth skin and textured cream fabric, soft window highlights against darker suits, shallow background bokeh. AI generation is probable but unverified.",
+    "characters": [
+      {
+        "id": "A",
+        "name": "Man (Alexander in post description)",
+        "kind": "person",
+        "look": "Dark slicked-back hair, short beard, black suit, open white shirt, tattooed hand",
+        "role": "Returning partner",
+        "voice": "Unverified",
+        "shots": [
+          1,
+          3,
+          4,
+          6,
+          8,
+          9,
+          11
+        ]
+      },
+      {
+        "id": "B",
+        "name": "Woman (Isabella in post description)",
+        "kind": "person",
+        "look": "Long wavy brown hair, pregnant belly, cream dress and cardigan",
+        "role": "Pregnant partner",
+        "voice": "Unverified",
+        "shots": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          9,
+          11
+        ]
+      },
+      {
+        "id": "C",
+        "name": "Bodyguard (Marcus in post description)",
+        "kind": "person",
+        "look": "Short brown hair, black suit and tie, coiled clear earpiece",
+        "role": "Object of suspicion",
+        "voice": "Unverified",
+        "shots": [
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    ],
+    "scenes": [
+      {
+        "id": "S1",
+        "where": "Bright institutional corridor, described as a hospital by the post",
+        "when": "Daytime",
+        "look": "Large windows, cream walls, reflective patterned floor",
+        "shots": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    ],
+    "props": []
+  },
+  "packaging": {
+    "stickers": [
+      {
+        "id": "sticker_01",
+        "is_overlay": false,
+        "what": "False detection: cropped facial skin / beard from the underlying scene, not a sticker."
+      },
+      {
+        "id": "sticker_02",
+        "is_overlay": false,
+        "what": "False detection: cropped facial skin / beard from the underlying scene, not a sticker."
+      }
+    ],
+    "text": [],
+    "missed": []
+  }
+}

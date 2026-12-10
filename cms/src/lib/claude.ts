@@ -1,5 +1,5 @@
 // Runs the Claude Code CLI installed on this machine (`claude -p`), signed in with the user's Claude plan.
-// No API key. Tools and MCP servers are switched off: Claude only writes text.
+// No API key. Tools and MCP servers are switched off: Claude only writes text (readDir: it may also Read files in that folder, e.g. frame grids).
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
@@ -8,18 +8,21 @@ export type ClaudeResult = { text: string; cost?: number };
 export const MODELS = [['opus', 'Opus (hay nhất)'], ['sonnet', 'Sonnet (nhanh, rẻ lượt hơn)'], ['haiku', 'Haiku (nháp nhanh)']] as const;
 // The CLI's own default model may need extra usage credits, so a model is always passed.
 export const defaultModel = () => process.env.CLAUDE_MODEL || 'opus';
+/** Planning, editing and prompt rewrites: Sonnet is minutes faster there; the chosen model only writes the prose. */
+export const fastModel = () => process.env.CLAUDE_FAST_MODEL || 'sonnet';
 
-/** browser: restricted MCP browser + JSON schema (source reader). schema alone: structured JSON reply without any tools. */
-export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel(), browser?: { config: string; schema: object }, schema?: object): Promise<ClaudeResult> {
+/** schema: structured JSON reply. readDir: Claude runs in that folder with only the Read tool (looks at images there). */
+export function runClaude(prompt: string, system: string, timeoutMs = 25 * 60_000, model = defaultModel(), schema?: object, readDir?: string): Promise<ClaudeResult> {
   const bin = process.env.CLAUDE_BIN || 'claude';
-  const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', system];
+  const args = ['-p', '--output-format', 'json', '--tools', readDir ? 'Read' : '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', system,
+    '--disable-slash-commands', '--settings', '{"disableAllHooks":true}'];
   args.push('--model', model);
-  if (browser) args.push('--mcp-config', browser.config, '--allowedTools', 'mcp__source_browser__browse', '--json-schema', JSON.stringify(browser.schema), '--max-turns', '60', '--disable-slash-commands', '--settings', '{"disableAllHooks":true}');
-  else if (schema) args.push('--json-schema', JSON.stringify(schema));
+  if (readDir) args.push('--allowedTools', 'Read', '--max-turns', '30');
+  if (schema) args.push('--json-schema', JSON.stringify(schema));
   if (process.env.CLAUDE_EFFORT) args.push('--effort', process.env.CLAUDE_EFFORT);
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
-      cwd: os.tmpdir(), // never inside the repo
+      cwd: readDir || os.tmpdir(), // never inside the repo itself
       env: { ...process.env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS || '64000' },
       stdio: ['pipe', 'pipe', 'pipe'],
     });

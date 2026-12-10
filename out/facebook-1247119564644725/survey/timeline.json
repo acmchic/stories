@@ -1,0 +1,734 @@
+{
+  "version": 4,
+  "source": {
+    "path": "facebook-1247119564644725.mp4",
+    "duration": 25.042,
+    "size": [
+      1080,
+      1920
+    ],
+    "fps": 24.0
+  },
+  "rounds": 1,
+  "shots_estimate": {
+    "answer": 12,
+    "range": [
+      11,
+      12
+    ]
+  },
+  "shots": 12,
+  "cuts": [
+    {
+      "t": 2.583,
+      "frame": 62,
+      "kind": "cut",
+      "span": [
+        2.583,
+        2.583
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 4.708,
+      "frame": 113,
+      "kind": "cut",
+      "span": [
+        4.708,
+        4.708
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 7.375,
+      "frame": 177,
+      "kind": "cut",
+      "span": [
+        7.375,
+        7.375
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 10.042,
+      "frame": 241,
+      "kind": "cut",
+      "span": [
+        10.042,
+        10.042
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 11.958,
+      "frame": 287,
+      "kind": "cut",
+      "span": [
+        11.958,
+        11.958
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 14.333,
+      "frame": 344,
+      "kind": "cut",
+      "span": [
+        14.333,
+        14.333
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 16.375,
+      "frame": 393,
+      "kind": "cut",
+      "span": [
+        16.375,
+        16.375
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 17.875,
+      "frame": 429,
+      "kind": "cut",
+      "span": [
+        17.875,
+        17.875
+      ],
+      "p": 0.95,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 19.625,
+      "frame": 471,
+      "kind": "cut",
+      "span": [
+        19.625,
+        19.625
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 21.875,
+      "frame": 525,
+      "kind": "cut",
+      "span": [
+        21.875,
+        21.875
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    },
+    {
+      "t": 24.542,
+      "frame": 589,
+      "kind": "cut",
+      "span": [
+        24.542,
+        24.542
+      ],
+      "p": 0.98,
+      "by": "survey",
+      "round": 1
+    }
+  ],
+  "busy": [],
+  "rhythm": {
+    "shot_lengths": [
+      2.583,
+      2.125,
+      2.667,
+      2.667,
+      1.916,
+      2.375,
+      2.042,
+      1.5,
+      1.75,
+      2.25,
+      2.667,
+      0.5
+    ],
+    "mean_shot_s": 2.087,
+    "cuts_per_min": 26.4,
+    "change_step_s": 0.25,
+    "change": [
+      0.02,
+      0.03,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.02,
+      0.72,
+      0.02,
+      0.02,
+      0.02,
+      0.05,
+      0.05,
+      0.03,
+      0.02,
+      0.84,
+      0.04,
+      0.06,
+      0.03,
+      0.04,
+      0.04,
+      0.04,
+      0.04,
+      0.04,
+      0.03,
+      0.02,
+      0.66,
+      0.05,
+      0.04,
+      0.04,
+      0.06,
+      0.05,
+      0.04,
+      0.05,
+      0.03,
+      0.05,
+      0.03,
+      0.64,
+      0.02,
+      0.02,
+      0.04,
+      0.04,
+      0.03,
+      0.02,
+      0.69,
+      0.03,
+      0.02,
+      0.02,
+      0.05,
+      0.04,
+      0.03,
+      0.02,
+      0.02,
+      0.02,
+      0.7,
+      0.01,
+      0.01,
+      0.04,
+      0.03,
+      0.03,
+      0.02,
+      0.02,
+      0.67,
+      0.06,
+      0.06,
+      0.07,
+      0.07,
+      0.06,
+      0.08,
+      0.08,
+      0.06,
+      0.07,
+      0.06,
+      0.06,
+      0.07,
+      0.6,
+      0.01,
+      0.05,
+      0.02,
+      0.02,
+      0.01,
+      0.02,
+      0.02,
+      0.02,
+      0.64,
+      0.07,
+      0.06,
+      0.07,
+      0.07,
+      0.08,
+      0.06,
+      0.07,
+      0.07,
+      0.07,
+      0.05,
+      0.72,
+      0.0,
+      0.0
+    ]
+  },
+  "keyframes": {
+    "1": [
+      {
+        "frame": 0,
+        "role": "first",
+        "by": "tool",
+        "t": 0.0
+      },
+      {
+        "frame": 29,
+        "role": "change",
+        "by": "tool",
+        "t": 1.208
+      },
+      {
+        "frame": 34,
+        "role": "change",
+        "by": "tool",
+        "t": 1.417
+      },
+      {
+        "frame": 61,
+        "role": "last",
+        "by": "tool",
+        "t": 2.542
+      }
+    ],
+    "2": [
+      {
+        "frame": 62,
+        "role": "first",
+        "by": "tool",
+        "t": 2.583
+      },
+      {
+        "frame": 67,
+        "role": "change",
+        "by": "tool",
+        "t": 2.792
+      },
+      {
+        "frame": 79,
+        "role": "change",
+        "by": "tool",
+        "t": 3.292
+      },
+      {
+        "frame": 86,
+        "role": "change",
+        "by": "tool",
+        "t": 3.583
+      },
+      {
+        "frame": 99,
+        "role": "change",
+        "by": "tool",
+        "t": 4.125
+      },
+      {
+        "frame": 109,
+        "role": "change",
+        "by": "tool",
+        "t": 4.542
+      },
+      {
+        "frame": 112,
+        "role": "last",
+        "by": "tool",
+        "t": 4.667
+      }
+    ],
+    "3": [
+      {
+        "frame": 113,
+        "role": "first",
+        "by": "tool",
+        "t": 4.708
+      },
+      {
+        "frame": 126,
+        "role": "change",
+        "by": "tool",
+        "t": 5.25
+      },
+      {
+        "frame": 138,
+        "role": "change",
+        "by": "tool",
+        "t": 5.75
+      },
+      {
+        "frame": 150,
+        "role": "change",
+        "by": "tool",
+        "t": 6.25
+      },
+      {
+        "frame": 162,
+        "role": "change",
+        "by": "tool",
+        "t": 6.75
+      },
+      {
+        "frame": 175,
+        "role": "change",
+        "by": "tool",
+        "t": 7.292
+      },
+      {
+        "frame": 176,
+        "role": "last",
+        "by": "tool",
+        "t": 7.333
+      }
+    ],
+    "4": [
+      {
+        "frame": 177,
+        "role": "first",
+        "by": "tool",
+        "t": 7.375
+      },
+      {
+        "frame": 189,
+        "role": "change",
+        "by": "tool",
+        "t": 7.875
+      },
+      {
+        "frame": 201,
+        "role": "change",
+        "by": "tool",
+        "t": 8.375
+      },
+      {
+        "frame": 213,
+        "role": "change",
+        "by": "tool",
+        "t": 8.875
+      },
+      {
+        "frame": 221,
+        "role": "change",
+        "by": "tool",
+        "t": 9.208
+      },
+      {
+        "frame": 231,
+        "role": "change",
+        "by": "tool",
+        "t": 9.625
+      },
+      {
+        "frame": 238,
+        "role": "change",
+        "by": "tool",
+        "t": 9.917
+      },
+      {
+        "frame": 240,
+        "role": "last",
+        "by": "tool",
+        "t": 10.0
+      }
+    ],
+    "5": [
+      {
+        "frame": 241,
+        "role": "first",
+        "by": "tool",
+        "t": 10.042
+      },
+      {
+        "frame": 253,
+        "role": "change",
+        "by": "tool",
+        "t": 10.542
+      },
+      {
+        "frame": 266,
+        "role": "change",
+        "by": "tool",
+        "t": 11.083
+      },
+      {
+        "frame": 278,
+        "role": "change",
+        "by": "tool",
+        "t": 11.583
+      },
+      {
+        "frame": 284,
+        "role": "change",
+        "by": "tool",
+        "t": 11.833
+      },
+      {
+        "frame": 286,
+        "role": "last",
+        "by": "tool",
+        "t": 11.917
+      }
+    ],
+    "6": [
+      {
+        "frame": 287,
+        "role": "first",
+        "by": "tool",
+        "t": 11.958
+      },
+      {
+        "frame": 304,
+        "role": "change",
+        "by": "tool",
+        "t": 12.667
+      },
+      {
+        "frame": 317,
+        "role": "change",
+        "by": "tool",
+        "t": 13.208
+      },
+      {
+        "frame": 329,
+        "role": "change",
+        "by": "tool",
+        "t": 13.708
+      },
+      {
+        "frame": 343,
+        "role": "last",
+        "by": "tool",
+        "t": 14.292
+      }
+    ],
+    "7": [
+      {
+        "frame": 344,
+        "role": "first",
+        "by": "tool",
+        "t": 14.333
+      },
+      {
+        "frame": 364,
+        "role": "change",
+        "by": "tool",
+        "t": 15.167
+      },
+      {
+        "frame": 377,
+        "role": "change",
+        "by": "tool",
+        "t": 15.708
+      },
+      {
+        "frame": 382,
+        "role": "change",
+        "by": "tool",
+        "t": 15.917
+      },
+      {
+        "frame": 392,
+        "role": "last",
+        "by": "tool",
+        "t": 16.333
+      }
+    ],
+    "8": [
+      {
+        "frame": 393,
+        "role": "first",
+        "by": "tool",
+        "t": 16.375
+      },
+      {
+        "frame": 405,
+        "role": "change",
+        "by": "tool",
+        "t": 16.875
+      },
+      {
+        "frame": 417,
+        "role": "change",
+        "by": "tool",
+        "t": 17.375
+      },
+      {
+        "frame": 427,
+        "role": "change",
+        "by": "tool",
+        "t": 17.792
+      },
+      {
+        "frame": 428,
+        "role": "last",
+        "by": "tool",
+        "t": 17.833
+      }
+    ],
+    "9": [
+      {
+        "frame": 429,
+        "role": "first",
+        "by": "tool",
+        "t": 17.875
+      },
+      {
+        "frame": 441,
+        "role": "change",
+        "by": "tool",
+        "t": 18.375
+      },
+      {
+        "frame": 453,
+        "role": "change",
+        "by": "tool",
+        "t": 18.875
+      },
+      {
+        "frame": 469,
+        "role": "change",
+        "by": "tool",
+        "t": 19.542
+      },
+      {
+        "frame": 470,
+        "role": "last",
+        "by": "tool",
+        "t": 19.583
+      }
+    ],
+    "10": [
+      {
+        "frame": 471,
+        "role": "first",
+        "by": "tool",
+        "t": 19.625
+      },
+      {
+        "frame": 499,
+        "role": "change",
+        "by": "tool",
+        "t": 20.792
+      },
+      {
+        "frame": 500,
+        "role": "change",
+        "by": "tool",
+        "t": 20.833
+      },
+      {
+        "frame": 524,
+        "role": "last",
+        "by": "tool",
+        "t": 21.833
+      }
+    ],
+    "11": [
+      {
+        "frame": 525,
+        "role": "first",
+        "by": "tool",
+        "t": 21.875
+      },
+      {
+        "frame": 537,
+        "role": "change",
+        "by": "tool",
+        "t": 22.375
+      },
+      {
+        "frame": 549,
+        "role": "change",
+        "by": "tool",
+        "t": 22.875
+      },
+      {
+        "frame": 561,
+        "role": "change",
+        "by": "tool",
+        "t": 23.375
+      },
+      {
+        "frame": 563,
+        "role": "change",
+        "by": "tool",
+        "t": 23.458
+      },
+      {
+        "frame": 573,
+        "role": "change",
+        "by": "tool",
+        "t": 23.875
+      },
+      {
+        "frame": 587,
+        "role": "change",
+        "by": "tool",
+        "t": 24.458
+      },
+      {
+        "frame": 588,
+        "role": "last",
+        "by": "tool",
+        "t": 24.5
+      }
+    ],
+    "12": [
+      {
+        "frame": 589,
+        "role": "first",
+        "by": "tool",
+        "t": 24.542
+      }
+    ]
+  },
+  "looks": [
+    {
+      "span": [
+        0.0,
+        24.542
+      ],
+      "answer": "ai_video",
+      "p": {
+        "ai_video": 0.75
+      },
+      "by": "",
+      "shots": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "span": [
+        24.542,
+        25.042
+      ],
+      "answer": "static_hold",
+      "p": {
+        "static_hold": 0.99
+      },
+      "by": "",
+      "shots": [
+        12
+      ]
+    }
+  ]
+}

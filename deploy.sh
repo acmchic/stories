@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Deploy production:
 #   Mac:   blog → Cloudflare Workers tại https://$BLOG_DOMAIN; CMS → launchd + Cloudflare Tunnel tại https://$CMS_DOMAIN
-#   Linux: blog → nginx phục vụ blog/dist; CMS + worker → pm2, nginx proxy; SSL bằng certbot (chạy bằng root)
+#   Linux: blog → nginx phục vụ blog/dist; CMS → pm2, nginx proxy; SSL bằng certbot (chạy bằng root)
 #
 #   ./deploy.sh          deploy cả CMS và blog
 #   ./deploy.sh blog     chỉ build + đẩy blog
-#   ./deploy.sh cms      chỉ cập nhật CMS (+ worker, tunnel)
+#   ./deploy.sh cms      chỉ cập nhật CMS (+ tunnel)
 #   ./deploy.sh status   xem trạng thái dịch vụ
 #   ./deploy.sh stop     dừng CMS, worker, tunnel trên Mac
 #
 # Bản prod nằm ở $PROD_DIR (mặc định ~/stories-prod), tách khỏi repo dev:
-#   - lần đầu: copy toàn bộ repo, kể cả cms/data (DB) và cms/.env, blog/.env
-#   - các lần sau: chỉ cập nhật code; KHÔNG đụng cms/data, .env, truyện đã đăng (blog/seed, blog/src/content, covers)
+#   - lần đầu: copy toàn bộ repo, kể cả stories/ (truyện), cms/.env, blog/.env
+#   - các lần sau: chỉ cập nhật code; KHÔNG đụng stories/, .env, truyện đã đăng (blog/seed, blog/src/content, covers)
 # Không có bí mật nào trong repo: mật khẩu ở cms/.env, đăng nhập Cloudflare do wrangler/cloudflared tự lưu trong ~.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -94,12 +94,12 @@ sync_prod() {
   if [ "$dirty" != 0 ]; then warn "Repo có $dirty file chưa commit, vẫn deploy đúng bản đang có trên máy."; fi
   local common=(--exclude .git/ --exclude node_modules/ --exclude dist/ --exclude .astro/ --exclude .wrangler/ --exclude deploy.env)
   if [ ! -d "$PROD_DIR" ]; then
-    warn "Lần deploy đầu: copy cả dữ liệu CMS (cms/data) và .env từ repo dev. Nên tắt CMS dev trước để DB không đang ghi dở."
+    warn "Lần deploy đầu: copy cả stories/ và .env từ repo dev."
     mkdir -p "$PROD_DIR"
     rsync -a "${common[@]}" "$ROOT/" "$PROD_DIR/"
   else
     rsync -a --delete "${common[@]}" \
-      --exclude /cms/data/ --exclude /cms/.env --exclude /blog/.env --exclude /blog/wrangler.jsonc \
+      --exclude /stories/ --exclude /cms/data/ --exclude /cms/.env --exclude /blog/.env --exclude /blog/wrangler.jsonc \
       --exclude /blog/seed/ --exclude /blog/src/content/ --exclude /blog/src/assets/covers/ \
       "$ROOT/" "$PROD_DIR/"
   fi
@@ -158,10 +158,11 @@ deploy_cms() {
   (cd "$C" && npm run --silent build) | tail -3
   [ -f "$C/dist/server/entry.mjs" ] || die "Build CMS lỗi"
 
+  for t in yt-dlp ffmpeg; do command -v "$t" >/dev/null || warn "Thiếu $t: CMS không đọc được reel. Cài: brew install $t"; done
+  command -v mlx_whisper >/dev/null || [ -x "$HOME/.venvs/mlx-whisper/bin/mlx_whisper" ] \
+    || warn "Thiếu mlx-whisper: python3 -m venv ~/.venvs/mlx-whisper && ~/.venvs/mlx-whisper/bin/pip install mlx-whisper"
+  agent_stop worker # the old source worker (agent-browser) is gone; the CMS runs every step itself
   AGENT_ENV="HOST=127.0.0.1 PORT=$CMS_PROD_PORT NODE_ENV=production" agent_start cms "$C" "$NODE_BIN" dist/server/entry.mjs
-  if grep -q '"worker"' "$C/package.json"; then
-    AGENT_ENV="NODE_ENV=production" agent_start worker "$C" "$NODE_BIN" scripts/source-worker.ts
-  fi
   for i in $(seq 1 20); do curl -fsS -o /dev/null "http://127.0.0.1:$CMS_PROD_PORT/login" && break; sleep 1; done
   curl -fsS -o /dev/null "http://127.0.0.1:$CMS_PROD_PORT/login" && ok "CMS trả lời tại 127.0.0.1:$CMS_PROD_PORT" || die "CMS không lên, xem $LOGS/cms.log"
   if is_mac; then setup_tunnel; else setup_nginx; fi

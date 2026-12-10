@@ -1,3 +1,5 @@
+import { storyUrl } from '../chapters.mjs';
+
 export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 export const wordCount = text => (String(text || '').match(/[A-Za-z0-9'’-]+/g) || []).length;
 export function validateInput(input) {
@@ -13,8 +15,14 @@ export function validateInput(input) {
   }
   const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
   if (reference.length > 80000 || (sourceType === 'text' && reference.length < 200)) throw new HttpError(400, 'Truyện mẫu cần 200–80.000 ký tự');
+  let sourceStoryUrl = '';
+  if (sourceType === 'reel' && input.sourceStoryUrl) {
+    try { sourceStoryUrl = storyUrl(String(input.sourceStoryUrl).trim()).href; } catch { throw new HttpError(400, 'Link truyện bổ sung phải là link HTTPS công khai'); }
+  }
   const chapters = Number(input.chapters ?? 8), words = Number(input.words ?? 1200), duration = Number(input.duration ?? 15);
+  const landingPart = Number(input.landingPart ?? 1);
   if (!Number.isInteger(chapters) || chapters < 1 || chapters > 10) throw new HttpError(400, 'Số chương phải từ 1 đến 10');
+  if (![1,2].includes(landingPart) || landingPart > chapters) throw new HttpError(400, 'Link Part 2 cần truyện có ít nhất 2 chương');
   if (!Number.isInteger(words) || words < 350 || words > 2800) throw new HttpError(400, 'Mục tiêu mỗi chương từ 350 đến 2.800 từ (trần 3.000)');
   if (![15,30,45,60].includes(duration) || !['9:16','16:9'].includes(input.aspect || '9:16')) throw new HttpError(400, 'Chọn thời lượng 15/30/45/60 giây và tỷ lệ 9:16 hoặc 16:9');
   if (!['codex','claude','gemini','openai','grok'].includes(input.provider)) throw new HttpError(400, 'Model viết không hợp lệ');
@@ -28,7 +36,7 @@ export function validateInput(input) {
     if (!['blueprint','chapter','editor','campaign','audit'].includes(key) || typeof value !== 'string' || value.length > 16000) throw new HttpError(400, 'Template không hợp lệ hoặc quá dài');
     templateOverrides[key] = value;
   }
-  return { sourceType, url, reference, chapters, words, duration, aspect: input.aspect || '9:16', provider: input.provider, model, effort,
+  return { sourceType, url, sourceStoryUrl, reference, chapters, words, duration, landingPart, aspect: input.aspect || '9:16', provider: input.provider, model, effort,
     brief: String(input.brief || '').slice(0, 6000), videoTool: ['seedance','kling','runway','gemini','capcut'].includes(input.videoTool) ? input.videoTool : 'seedance', rightsConfirmed: true,
     translate: input.translate === true, templateOverrides };
 }
@@ -95,8 +103,14 @@ export function trackedUrl(job, variant = 'A', page = '') {
   url.searchParams.set('utm_campaign', slugFor(job)); url.searchParams.set('utm_content', variant + (page ? '-' + page : ''));
   return url.href;
 }
+export function reelComment(job, variant = 'A', page = '') {
+  const url = trackedUrl(job,variant,page);
+  if (!url) return '';
+  const part2 = new URL(url).pathname.endsWith('/part-2/');
+  return part2 ? `View full story here (continue with Part 2): ${url}` : `View full story here (start with Part 1): ${url}`;
+}
 export function metricSummary(metrics = {}) {
   const n = key => Number(metrics[key]) || 0;
   const rate = (a,b) => b > 0 ? Math.round(a/b*10000)/100 : null;
-  return { holdRate: rate(n('threeSecondViews'),n('views')), completionRate: rate(n('completedViews'),n('views')), clickRate: rate(n('linkClicks'),n('views')), readThroughRate: rate(n('part2Readers'),n('landingSessions')), rpm: n('pageviews') ? Math.round(n('revenue')/n('pageviews')*100000)/100 : null, profit: Math.round((n('revenue')-n('cost'))*100)/100 };
+  return { holdRate: rate(n('threeSecondViews'),n('views')), completionRate: rate(n('completedViews'),n('views')), clickRate: rate(n('linkClicks'),n('views')), readThroughRate: rate(n(metrics.nextPartReaders == null ? 'part2Readers' : 'nextPartReaders'),n('landingSessions')), rpm: n('pageviews') ? Math.round(n('revenue')/n('pageviews')*100000)/100 : null, profit: Math.round((n('revenue')-n('cost'))*100)/100 };
 }

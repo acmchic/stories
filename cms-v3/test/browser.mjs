@@ -14,9 +14,12 @@ try {
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROME_PATH?{executablePath:process.env.PLAYWRIGHT_CHROME_PATH}:process.platform==='darwin'?{executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}:{})});
   const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(); const errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon'))errors.push(m.text());});
-  await page.goto(base);await page.getByRole('heading',{name:/Câu chuyện cuốn hút/}).waitFor();await page.locator('#provider-note').filter({hasText:/codex/i}).waitFor();
-  assert.equal(await page.locator('#chapters').inputValue(),'8');await page.locator('#duration').selectOption('60');assert.match(await page.locator('#brief-clips').textContent(),/4 clip/);
-  await page.getByRole('button',{name:'Link Facebook Reel',exact:true}).click();assert(await page.locator('#url-field').isVisible());await page.getByRole('button',{name:'Dán truyện mẫu',exact:true}).click();assert(!await page.locator('#url-field').isVisible());
+  await page.goto(base);await page.getByRole('heading',{name:/Câu chuyện cuốn hút/}).waitFor();
+  assert(await page.locator('#url-field').isVisible());assert.equal(await page.locator('#chapters').inputValue(),'3');assert.equal(await page.locator('#landing-part').inputValue(),'2');
+  await page.locator('#production-options > summary').click();await page.locator('#provider-note').filter({hasText:/codex/i}).waitFor();
+  await page.locator('#duration').selectOption('60');assert.match(await page.locator('#brief-clips').textContent(),/4 clip/);
+  await page.locator('#chapters').selectOption('1');assert.equal(await page.locator('#landing-part').inputValue(),'1');
+  await page.getByRole('button',{name:'Dán truyện mẫu',exact:true}).click();assert(!await page.locator('#url-field').isVisible());assert(await page.locator('#reference').isVisible());
   const shots=path.join(project,'test-results');await mkdir(shots,{recursive:true});await page.screenshot({path:path.join(shots,'create-desktop.png'),fullPage:true});
   await page.goto(base+'/stories');await page.getByRole('link',{name:/The Room She Paid For/}).waitFor();await page.getByRole('link',{name:/The Room She Paid For/}).click();await page.getByRole('heading',{name:'The Room She Paid For',exact:true}).waitFor();
   await page.getByRole('button',{name:'03 · Hook & prompt',exact:true}).click();await page.getByRole('button',{name:/Biến thể B/}).click();assert.match(page.url(),/variant=B/);assert.equal(await page.locator('.shot-card').count(),4);

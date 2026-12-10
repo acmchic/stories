@@ -1,100 +1,79 @@
 ---
-// Bảng việc: every reel as a card in its status column, plus the two things the admin acts on daily.
+// Home: new story form (reel link and/or chapter link, or an uploaded video) + every story folder with its status.
 import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
-import { all, run } from '../lib/db.ts';
-import { REEL_SELECT, STATUS, RESULT } from '../lib/reels.ts';
+import { listJobs, createStory, stepLabel, thumbFile, type Job } from '../lib/stories.ts';
+import { publicUrl } from '../lib/source.ts';
+import { MODELS, defaultModel } from '../lib/claude.ts';
 
+let error = '';
+const w: Record<string, string> = { reel_url: '', chapter_url: '', parts: '5', words: '1200', seconds: '15', genre: 'Family Drama', notes: '', model: defaultModel() };
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  if (f.get('action') === 'part2-done') run('UPDATE reels SET part2_ordered = 1 WHERE id = ?', Number(f.get('reel')));
+  for (const k of Object.keys(w)) w[k] = String(f.get(k) ?? '').trim();
+  const video = f.get('video') as File | null;
+  try {
+    if (!w.reel_url && !w.chapter_url && !video?.size) throw new Error('Dán link reel, link chương 1, hoặc tải video reel lên');
+    const id = await createStory({
+      reel_url: w.reel_url ? publicUrl(w.reel_url) : '', chapter_url: w.chapter_url ? publicUrl(w.chapter_url) : '',
+      parts: Math.min(20, Math.max(1, Number(w.parts) || 5)), words: Math.min(3000, Math.max(200, Number(w.words) || 1200)),
+      seconds: w.seconds === '30' ? 30 : 15, genre: w.genre, notes: w.notes, model: w.model,
+    }, video);
+    return Astro.redirect(`/stories/${id}`);
+  } catch (e: any) { error = e.message; }
 }
-
-const worker = Number(Astro.url.searchParams.get('worker')) || 0;
-const workers = all('SELECT id, name FROM workers WHERE active = 1 ORDER BY name');
-const wf = worker ? 'AND r.worker_id = ?' : '';
-const wp = worker ? [worker] : [];
-// Done column: last 7 days only, the rest lives in the report
-const reels = all(`${REEL_SELECT} WHERE (r.status != 'done' OR r.views_updated_at > datetime('now', '-7 days')) ${wf} ORDER BY r.updated_at`, ...wp);
-const needViews = all(`${REEL_SELECT} WHERE r.status = 'posted' AND r.posted_at < datetime('now', '-24 hours') ${wf} ORDER BY r.posted_at`, ...wp);
-const winners = all(`${REEL_SELECT} WHERE r.result = 'win' AND r.part2_ordered = 0 ${wf} ORDER BY r.views DESC LIMIT 10`, ...wp);
-const drafts = all(`SELECT id, title FROM stories WHERE exported_at IS NULL ORDER BY id DESC`);
-const n = (x: number | null) => (x == null ? '—' : Number(x).toLocaleString('en-US'));
-const age = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} ngày` : `${h} giờ`);
+const jobs = await listJobs();
+const STATUS: Record<Job['status'], [string, string]> = {
+  running: ['Đang chạy', 'blue'], source_ready: ['Chờ duyệt nguồn', 'orange'], draft: ['Nháp', 'yellow'], published: ['Đã đăng', 'green'], error: ['Lỗi', 'red'],
+};
+const busy = jobs.some((j) => j.status === 'running');
+const thumbs = Object.fromEntries(await Promise.all(jobs.map(async (j) => [j.id, await thumbFile(j.id)])));
+const line = (j: Job) => j.status === 'running' ? `${stepLabel(j.step)}: ${j.stage}` : j.status === 'error' ? `${stepLabel(j.step)} lỗi` : j.status === 'source_ready' ? 'Mở để duyệt nguồn' : j.status === 'draft' ? 'Mở để xem và đăng' : `Đăng ${j.published_at?.slice(5, 10) ?? ''}`;
 ---
-<Layout title="Bảng việc" pretitle="Tổng quan">
-  <a slot="actions" href="/stories/new" class="btn btn-primary"><Icon name="sparkles" /> Viết truyện mới</a>
+<Layout title="Truyện">
+  {busy && <meta slot="head" http-equiv="refresh" content="8" />}
+  {error && <div class="alert alert-err">{error}</div>}
 
-  <div class="seg mb-3">
-    <a class={!worker ? 'on' : ''} href="/">Tất cả</a>
-    {workers.map((w) => <a class={worker === w.id ? 'on' : ''} href={`/?worker=${w.id}`}>{w.name}</a>)}
-  </div>
-
-  <div class="grid g-3 mb-3">
-    <section class="card">
-      <div class="card-head"><h3>🏆 Reel thắng, đặt Part 2</h3><span class="badge">{winners.length}</span></div>
-      <div class="list">
-        {winners.map((r) => (
-          <div>
-            <div class="row between nowrap">
-              <a href={`/stories/${r.story_id}`} class="truncate strong" style="color:inherit">{r.title}</a>
-              <span class="badge b-green">{n(r.views)}</span>
-            </div>
-            <div class="row between nowrap small muted">
-              <span class="truncate">{r.variant} · P{r.part} · {r.page}</span>
-              <form method="post"><input type="hidden" name="action" value="part2-done" /><input type="hidden" name="reel" value={r.id} />
-                <button class="btn btn-ghost btn-sm" title="Đã nhờ Claude viết Part 2">Đã đặt</button></form>
-            </div>
+  <form method="post" enctype="multipart/form-data" class="card mb-3">
+    <div class="card-body stack">
+      <div class="newbar">
+        <input name="reel_url" type="url" class="input" value={w.reel_url} placeholder="Dán link reel Facebook để làm truyện mới…" />
+        <button class="btn btn-primary" data-wait="Đang gửi…"><Icon name="sparkles" /> Đọc nguồn</button>
+      </div>
+      <details>
+        <summary class="small muted" style="cursor:pointer">Tuỳ chọn: link chương, tải video lên, số part, model…</summary>
+        <div class="stack mt-2">
+          <div class="grid g-2">
+            <div class="field"><label class="label">Link chương 1 của truyện gốc</label><input name="chapter_url" type="url" class="input" value={w.chapter_url} placeholder="Từ 2 chương trở lên thì Part N bám chương N" /></div>
+            <div class="field"><label class="label">Hoặc tải video reel lên (khi Facebook chặn tải)</label><input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,.m4v" class="input" style="padding-top:5px" /></div>
           </div>
-        ))}
-        {!winners.length && <div class="muted">Chưa có reel thắng mới.</div>}
-      </div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h3>⏰ Cần nhập view</h3><span class="badge">{needViews.length}</span></div>
-      <div class="list">
-        {needViews.map((r) => (
-          <a href={`/me?worker=${r.worker_id ?? ''}#r${r.id}`}>
-            <div class="truncate strong">{r.title}</div>
-            <div class="small muted truncate">{r.variant} · {r.page} · {r.worker ?? 'chưa giao'} · đăng {age(r.hours_since_post)} trước</div>
-          </a>
-        ))}
-        {!needViews.length && <div class="muted">Không có reel nào đăng quá 24 giờ mà chưa có view.</div>}
-      </div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h3>📝 Truyện chờ duyệt</h3><span class="badge">{drafts.length}</span></div>
-      <div class="list">
-        {drafts.map((s) => <a class="truncate strong" href={`/stories/${s.id}`}>{s.title}</a>)}
-        {!drafts.length && <div class="muted">Không có truyện nháp.</div>}
-      </div>
-    </section>
-  </div>
-
-  <div class="board">
-    {STATUS.map(([key, label, color]) => {
-      const col = reels.filter((r) => r.status === key);
-      return (
-        <div class="col">
-          <div class="col-head"><span class="row"><span class={`badge dot b-${color}`}>{label}</span></span><span class="faint">{col.length}</span></div>
-          {col.map((r) => (
-            <a href={`/stories/${r.story_id}`} class="tile">
-              <div class="t truncate">{r.title}</div>
-              <div class="h">{r.hook}</div>
-              <div class="m">
-                <span class="badge b-accent">{r.variant} · P{r.part}</span>
-                <span class="truncate">{r.page ?? <span style="color:var(--orange-fg)">chưa có Page</span>}</span>
-              </div>
-              <div class="m">
-                <span>{r.worker ?? 'chưa giao'}</span>
-                {!r.exported_at && <span style="color:var(--orange-fg)">· chưa duyệt</span>}
-                <span class="right">{key === 'done' && r.result ? <span class={`badge b-${RESULT[r.result][1]}`}>{RESULT[r.result][0]} · {n(r.views)}</span> : age(r.hours_in_status)}</span>
-              </div>
-            </a>
-          ))}
-          {!col.length && <div class="faint small" style="padding:4px">Trống</div>}
+          <div class="grid g-4">
+            <div class="field"><label class="label">Số part</label><input name="parts" type="number" min="1" max="20" class="input" value={w.parts} /></div>
+            <div class="field"><label class="label">Số từ / part</label><input name="words" type="number" min="200" max="3000" step="100" class="input" value={w.words} /></div>
+            <div class="field"><label class="label">Reel</label><select name="seconds" class="select"><option value="15" selected={w.seconds !== '30'}>15 giây</option><option value="30" selected={w.seconds === '30'}>30 giây</option></select></div>
+            <div class="field"><label class="label">Model viết</label><select name="model" class="select">{MODELS.map(([v, l]) => <option value={v} selected={v === w.model}>{l}</option>)}</select></div>
+          </div>
+          <div class="grid g-2">
+            <div class="field"><label class="label">Thể loại (khi nguồn không rõ)</label><input name="genre" class="input" value={w.genre} /></div>
+            <div class="field"><label class="label">Ghi chú cho Claude</label><input name="notes" class="input" value={w.notes} placeholder="vd: kết có hậu" /></div>
+          </div>
         </div>
-      );
-    })}
+      </details>
+    </div>
+  </form>
+
+  <div class="story-grid">
+    {jobs.map((j) => (
+      <a class="tile" href={`/stories/${j.id}`}>
+        {thumbs[j.id] && <img src={`/stories/${j.id}/${thumbs[j.id]}`} alt="" loading="lazy" />}
+        <div class="row between nowrap" style="align-items:flex-start">
+          <span class="t" style="flex:1;min-width:0">{j.title || 'Truyện mới (chưa viết)'}</span>
+          <span class={`badge dot b-${STATUS[j.status][1]}`}>{STATUS[j.status][0]}</span>
+        </div>
+        <div class="h">{line(j)}</div>
+        <div class="m"><span>{j.created_at.slice(5, 16).replace('T', ' ')}</span>{j.reel_url && <span class="truncate">· reel</span>}</div>
+      </a>
+    ))}
+    {!jobs.length && <div class="muted">Chưa có truyện nào. Dán link reel ở trên để bắt đầu.</div>}
   </div>
 </Layout>

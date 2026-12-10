@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStory, splitParts, parseCsv, viewsFromCsv, slugify, parseClaude, reelResult } from './story.ts';
+import { parseStory, splitParts, slugify, parseClaude, parseReels, reelBlock } from './story.ts';
 
 test('parseStory: TITLE style', () => {
   const s = parseStory('Sure!\nTITLE: **The Letter**\nDESCRIPTION: A teaser.\n### Part 1 - Start\nA\n\nB\n## Part 2: End\nC');
@@ -49,7 +49,7 @@ test('parseClaude: story + reels', () => {
   assert.equal(r.story!.description, 'She found it in his jacket.');
   assert.deepEqual(splitParts(r.story!.body).map((p) => p.title), ['The Buzz', 'The Name']);
   assert.equal(r.reels.length, 2);
-  assert.deepEqual(r.reels[0], { variant: 'A', part: 1, hook: 'She found the phone.', cover_text: 'HIS SECOND PHONE', caption: 'Line one.\nLine two.', prompt: '[FORMAT] Vertical 9:16, 15 s\n[SHOT 1] x' });
+  assert.deepEqual(r.reels[0], { variant: 'A', part: 1, hook: 'She found the phone.', cover_text: 'HIS SECOND PHONE', comment: '', caption: 'Line one.\nLine two.', prompt: '[FORMAT] Vertical 9:16, 15 s\n[SHOT 1] x' });
   assert.equal(r.reels[1].part, 2);
   assert.equal(r.reels[1].prompt, '[FORMAT] b');
 });
@@ -62,18 +62,9 @@ test('parseClaude: reels only, and nothing', () => {
   assert.throws(() => parseClaude('just text'));
 });
 
-test('reelResult', () => {
-  assert.equal(reelResult(5000, null, 0, null), 'win');
-  assert.equal(reelResult(100, null, 0, null), 'fail');
-  assert.equal(reelResult(300, 200, 3, 9999), 'win');      // page avg used when >= 3 reels
-  assert.equal(reelResult(400, 200, 2, 1000), 'normal');   // else global
-  assert.equal(reelResult(50, 200, 5, null), 'fail');
-});
-
-test('csv + views import', () => {
-  assert.deepEqual(parseCsv('﻿a,"b,""c"""\r\n1,2\r\n'), [['a', 'b,"c"'], ['1', '2']]);
-  const v = viewsFromCsv('Title,Permalink,Views\n"x, y",https://www.facebook.com/reel/1234567890123/,"1,204"\n');
-  assert.deepEqual(v, [{ id: '1234567890123', views: 1204 }]);
+test('reelBlock round-trips through parseReels', () => {
+  const r = { variant: 'A', part: 1, hook: 'Why is his phone in your purse?', cover_text: 'HIS PHONE', comment: 'Full story here: https://x/part-1/', caption: 'Line one.\n\nLine two.', prompt: 'Create a 15-second video.\n\n[0-3s] Close-up.\nAnn: "Hi."' };
+  assert.deepEqual(parseReels(reelBlock(r)), [r]);
 });
 
 test('slugify', () => {

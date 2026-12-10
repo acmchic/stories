@@ -16,6 +16,13 @@ test('reel URL validation blocks unsafe or unrelated locations',()=>{
   assert.equal(validateInput({...input,sourceType:'reel',url:'https://www.facebook.com/reel/123/?x=y'}).url,'https://www.facebook.com/reel/123/');
   for (const url of ['http://facebook.com/reel/123','https://facebook.com.evil.test/reel/1','https://127.0.0.1/reel/1','https://user:pass@facebook.com/reel/1','https://facebook.com:8443/reel/1','https://facebook.com/watch/1','bad']) assert.throws(()=>validateInput({...input,sourceType:'reel',url}));
 });
+test('Part 2 is opt-in and needs a second chapter; a manual source URL is normalized',()=>{
+  const reel={...input,sourceType:'reel',url:'https://www.facebook.com/reel/123',sourceStoryUrl:'https://example.org/story?utm_source=facebook',landingPart:2};
+  assert.equal(validateInput(reel).sourceStoryUrl,'https://example.org/story');
+  assert.equal(validateInput(reel).landingPart,2);
+  assert.throws(()=>validateInput({...reel,chapters:1}),/ít nhất 2/);
+  assert.throws(()=>validateInput({...reel,sourceStoryUrl:'https://127.0.0.1/secret'}),/HTTPS/);
+});
 test('templates are constrained and unknown model/provider is rejected',()=>{
   assert.throws(()=>validateInput({...input,provider:'unknown'}));
   assert.throws(()=>validateInput({...input,model:'bad\nmodel'}));

@@ -1,5 +1,32 @@
 // Prompts sent to Claude Code. Output must be the paste block format parsed by parseClaude() (see README).
-import { hookSetting, hookInstructions } from './hooks.ts';
+// Hook rules (were editable on the old /hooks page; never changed there, so they are plain constants now).
+export const HOOK_DEFAULTS = {
+  audience: 'American adults on Facebook who love emotional drama stories (family, marriage, betrayal, inheritance, justice).',
+  rules: `Spoken by a character on screen in the first second, max 12 words (shorter is better: AI lip sync is clean up to about 10), plain everyday American English, readable as a subtitle with the sound off.
+A stranger who knows nothing about the story must understand it instantly: WHO did WHAT to WHOM, with a name, a relationship ("my husband", "my mother-in-law") or an object. No job titles, ranks, legal terms or company names that need context ("Executive Director", "power of attorney"); say it in plain words ("He owns this building").
+Put the shock in the first 5 words. Prefer the most shocking real line from the story, or join its two strongest lines into one (e.g. introducing the mistress, then firing the wife).
+Use present-tense, emotional, spoken words: a betrayal, a public humiliation, a confession, a threat. Never a vague teaser ("You won't believe what happened"), never office jargon that needs explaining. It must be a line from Part 1, never the answer to Part 1's cliffhanger.
+The hook is the opening line of the reel's one conflict: who wants what and who stands in the way. The last shot ends on a line that promises payback or a secret and cuts before the answer, so viewers need the story to know what happens.
+The character who says the hook is on screen, doing something physical while saying it, with the same look as in every other shot.
+Sound human, not AI: no em dashes, no "It's not just X, it's Y", no "little did I know", no poetic metaphors, no summary or moral. Caption follows the same rules.`,
+  types: `Shocking accusation | "You stole my mother's house while she was dying."
+Confession | "I signed the divorce papers the night before our wedding."
+Caught red-handed | "Why is my husband's phone in your purse?"
+Public humiliation | "Security, remove her. She was never family."
+Cold order | "Pack your things. My son doesn't need a wife anymore."
+Hidden power | "Take your hands off her. Everyone in this room works for me."`,
+};
+type HookKey = keyof typeof HOOK_DEFAULTS;
+const hookSetting = (k: HookKey) => HOOK_DEFAULTS[k];
+
+/** Hook part of the reel instructions sent to Claude. */
+function hookInstructions(count: number) {
+  const types = hookSetting('types').split('\n').map((l) => l.trim()).filter(Boolean)
+    .map((l) => { const [name, ex] = l.split('|').map((x) => x.trim()); return ex ? `${name} (e.g. ${ex})` : name; });
+  return `Hook (think before writing, then pick the strongest):
+${hookSetting('rules')}
+Hook types to choose from: ${types.join('; ')}.${count > 1 ? ' Each variant uses a different hook type.' : ''}`;
+}
 
 export const system = () => `You are a professional fiction writer and short-form video editor for a US Facebook drama network.
 Audience: ${hookSetting('audience')} Genres: family drama, betrayal, inheritance, in-laws, revenge with justice, secret-identity rescue romance. When a reference is given, stay in the reference's genre and sub-genre.
@@ -126,20 +153,6 @@ caption: <hook line, blank line, 400-700 word retelling of Part ${n} that stops 
 prompt:
 ${videoFormat(sec)}`;
 };
-
-export function reelsPrompt(v: { title: string; slug: string; part: number; partTitle: string; text: string; notes: string; seconds?: ReelSeconds }) {
-  return `Story: "${v.title}". Part ${v.part}: ${v.partTitle}
-"""
-${v.text}
-"""
-${v.notes ? `\nExtra instructions from the editor: ${v.notes}\n` : ''}
-Start the reply with these 3 lines exactly:
----
-slug: ${v.slug}
----
-
-${REEL_RULES(v.part, 3, v.seconds ?? 15)}`;
-}
 
 /** "Tạo lại prompt": only the video prompt of one reel, from the part text and the reel's hook. */
 export function videoPromptOnly(v: { title: string; part: number; text: string; hook: string; seconds: ReelSeconds; cast?: string; fix?: string[] }) {
@@ -293,18 +306,4 @@ REELS:
 """
 ${v.reels}
 """` : ''}`;
-}
-
-export const CAST_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['narrator', 'characters', 'reel_scene'],
-  properties: { narrator: OUTLINE_SCHEMA.properties.narrator, characters: OUTLINE_SCHEMA.properties.characters, reel_scene: OUTLINE_SCHEMA.properties.reel_scene },
-};
-
-export function castPrompt(v: { title: string; body: string; reelPrompt?: string }) {
-  return `List the main on-screen characters of this story (max 8) with a fixed visual "look" for each, so AI images and videos keep the same faces and clothes.
-Keep every detail the story or reel already states (age, hair, clothes); invent only what is missing, realistic and ordinary.
-${v.reelPrompt ? `Existing reel prompt (reuse its descriptions):\n${v.reelPrompt}\n` : ''}TITLE: ${v.title}
-"""
-${v.body.slice(0, 60000)}
-"""`;
 }

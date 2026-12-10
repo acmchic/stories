@@ -60,7 +60,7 @@ function renderProject() {
     if (j.input) progress.append(actions(button('Tiếp tục từ checkpoint',()=>jobAction('retry'),'primary')));
     else progress.append(actions(link('Tạo dự án mới từ truyện mẫu','/','button primary')));
   }
-  for (const [key,label] of [['promptState','Đang viết lại hook và prompt theo truyện…'],['videoState','Đang dựng video '+(j.renderVariant || '')+'…'],['coverState','Đang tạo bìa gốc…'],['auditState','Đang kiểm duyệt…'],['publishState','Đang seed, build, deploy và xác minh Part 1…']]) {
+  for (const [key,label] of [['promptState','Đang viết lại hook và prompt theo truyện…'],['videoState','Đang dựng video '+(j.renderVariant || '')+'…'],['coverState','Đang tạo bìa gốc…'],['auditState','Đang kiểm duyệt…'],['publishState','Đang seed, build, deploy và xác minh trang đọc…']]) {
     if (j[key] === 'running' && j.busy) progress.append(callout(label));
     if (j[key+'Error']) progress.append(callout(j[key+'Error'],'danger'));
   }
@@ -96,15 +96,19 @@ function renderOverview(pane) {
   if (j.blueprint?.bible) story.append(details('Story bible · nhân vật & continuity',node('div',JSON.stringify(j.blueprint.bible,null,2),'prompt')));
   if (j.blueprint?.outline) story.append(details('Outline từng chương',node('div',JSON.stringify(j.blueprint.outline,null,2),'prompt')));
   const next = card('Bước tiếp theo');
-  const tasks = [ ['Truyện đã hoàn chỉnh',j.story?.chapters?.length === j.chapters,'story'],['Hook & Reel khớp chương 1',j.campaignVersion === 2,'campaign'],['Bìa gốc đã có',['uploaded','generated'].includes(j.coverSource),'media'],['Đã có video',Object.values(j.media || {}).some(m=>m.video),'media'],['6 mục duyệt đã xác nhận',j.checklist.checks.every(c=>c.passed),'publish'],['Part 1 đã đăng',j.status === 'published','publish'] ];
+  const tasks = [ ['Truyện đã hoàn chỉnh',j.story?.chapters?.length === j.chapters,'story'],['Hook & Reel khớp chương 1',j.campaignVersion === 2,'campaign'],['Bìa gốc đã có',['uploaded','generated'].includes(j.coverSource),'media'],['Đã có video',Object.values(j.media || {}).some(m=>m.video),'media'],['6 mục duyệt đã xác nhận',j.checklist.checks.every(c=>c.passed),'publish'],['Trang đọc đã đăng',j.status === 'published','publish'] ];
   for (const [text,done,tab] of tasks) next.append(actions(badge(done?'✓':'○',done?'':'neutral'),button(text,()=>changeTab(tab),'text-link')));
-  if (j.published) next.append(actions(link('Mở Part 1 ↗',j.published,'button small',true)));
+  if (j.published) next.append(actions(link('Mở trang đọc ↗',j.published,'button small',true)));
   next.append(actions(download('Tải truyện .md','/jobs/'+j.id+'/story.md'),download('Campaign pack .json','/jobs/'+j.id+'/pack.json')));
   layout.append(story,next); pane.append(layout);
   if (j.evidence?.timeline?.length) pane.append(details('Phân tích reel nguồn · chỉ tham khảo nhịp, không phải tài sản đăng',list(j.evidence.timeline.map(b=>b.second+'s · '+b.action))));
   if (j.frames?.length) { const frames = node('div',undefined,'grid-3'); j.frames.forEach(f=>frames.append(image(j,f,'Khung hình nguồn chỉ để phân tích'))); pane.append(details('Khung hình nguồn · không dùng làm bìa đăng',frames)); }
   if (j.url) pane.append(paragraph('Nguồn tham khảo: '+j.url));
-  if (j.referenceLink) pane.append(paragraph('Link tìm thấy trong comment: '+j.referenceLink));
+  if (j.sourceMode) pane.append(callout(j.sourceMode === 'visual' ? 'Đã phân tích video nguồn.' : 'Chỉ dùng văn bản nguồn; không suy diễn cảnh hoặc lời thoại từ video.',j.sourceMode === 'visual'?'':'warning'));
+  if (j.sourceWarnings?.length) pane.append(details('Tình trạng nguồn Reel',list(j.sourceWarnings),true));
+  if (j.referenceLink) pane.append(paragraph('Link truyện được phát hiện: '+j.referenceLink));
+  if (j.sourcePages?.length) pane.append(details('Trang truyện đã đọc',list(j.sourcePages)));
+  if (j.sourceCaption) pane.append(details('Mô tả Reel thu được',node('div',j.sourceCaption,'prompt')));
   if (j.events?.length) pane.append(details('Nhật ký sản xuất',list(j.events.map(e=>new Date(e.at).toLocaleTimeString('vi-VN')+' · '+e.text),'event-list')));
 }
 function renderStory(pane) {
@@ -133,9 +137,22 @@ function renderCampaign(pane) {
   const j = currentJob, v = variantSelector(pane), base = '/jobs/'+j.id;
   const c = card(''); c.append(badge('GÓC '+v.angle.toUpperCase()),node('h2',v.hook,'hook'),paragraph(v.promise),node('div','CTA: '+v.cta,'inline-meta'),node('div',v.landingQuote,'quote'));
   c.append(actions(copyButton('Copy hook',v.hook),copyButton('Copy caption',v.caption),download('Tải subtitle .srt',base+'/'+v.id+'.srt'),download('Tải campaign pack',base+'/pack.json'))); pane.append(c);
+  const hasDialogue = Boolean(v.dialogue?.length);
+  const handoff = card('Xuất prompt để dựng video');
+  const tool = j.input?.videoTool || 'seedance';
+  if (tool === 'seedance' || tool === 'capcut') {
+    handoff.append(paragraph(hasDialogue ? 'Dán prompt vào công cụ có hỗ trợ âm thanh, bật tạo âm thanh nếu có. Kiểm lời thoại và khẩu hình, rồi nhập SRT khi dựng. Studio không tự gửi prompt hay mua credit.' : 'Prompt cũ chưa có lời thoại. Bấm Tạo lại ở cuối tab để lấy prompt và SRT có thoại.'));
+    handoff.append(actions(...v.segments.map((segment,i)=>copyButton(v.segments.length === 1 ? 'Copy prompt 15s' : 'Copy prompt clip '+(i+1),segment.prompt)),link('Mở CapCut ↗','https://www.capcut.com/tools/ai-video-generator','button small',true)));
+  } else {
+    handoff.append(actions(...v.segments.map((segment,i)=>copyButton('Copy prompt clip '+(i+1),segment.prompt))));
+  }
+  if (j.reelComments?.[v.id]) handoff.append(actions(copyButton('Copy comment có link blog',j.reelComments[v.id])));
+  else handoff.append(paragraph('Link blog sẽ xuất hiện ở đây sau khi bạn duyệt, đăng và Studio xác minh trang đọc.'));
+  pane.append(handoff);
   pane.append(details('Caption đăng Facebook',add(node('div'),node('div',v.caption,'prose'),actions(copyButton('Copy caption tiếng Anh',v.caption))),true));
   pane.append(details('Teaser summary · '+format(words(v.summary))+' từ',add(node('div'),node('div',v.summary,'prose'),actions(copyButton('Copy summary',v.summary)))));
-  pane.append(details('Lời đọc · '+words(v.narration)+' từ / '+(j.input?.duration || 15)+'s',add(node('div'),node('div',v.narration,'prose'),actions(copyButton('Copy voiceover',v.narration))),true));
+  if (hasDialogue) pane.append(details('Lời thoại trong cảnh',list(v.dialogue.map(c=>`${c.start}–${c.end}s · ${c.speaker} (${c.delivery}): ${c.line}`)),true));
+  pane.append(details('Voiceover tùy chọn · '+words(v.narration)+' từ / '+(j.input?.duration || 15)+'s',add(node('div'),node('div',v.narration,'prose'),actions(copyButton('Copy voiceover',v.narration))),!hasDialogue));
   pane.append(node('h2','Storyboard · 4 cảnh, một sự kiện','spaced'));
   const shots = node('div',undefined,'shot-grid'); v.shots.forEach((s,i)=>{
     const shot = node('article',undefined,'shot-card'); shot.append(node('span',`SHOT ${i+1} / ${s.start}–${s.end}s`,'time'),node('h3',s.action),paragraph(s.camera+' · '+s.reaction),badge(s.caption,'neutral'),details('Bằng chứng trong Part 1',node('div',s.sourceQuote,'quote')),promptBlock('Prompt ảnh gốc cho cảnh này',s.imagePrompt)); shots.append(shot);
@@ -144,7 +161,7 @@ function renderCampaign(pane) {
   v.segments.forEach((s,i)=>pane.append(promptBlock(`Clip ${i+1} · ${s.start}–${s.end}s · copy vào công cụ tạo video`,s.prompt)));
   pane.append(promptBlock('Character reference sheet · 5 panel',v.characterSheet),promptBlock('Prompt ảnh bìa gốc · 16:9',j.creative.cover));
   pane.append(callout('Tạo lại sẽ thay hook, storyboard, prompt và gỡ liên kết media cũ của cả ba biến thể; không lấy lại cảnh từ reel nguồn.','warning'));
-  const regenerate = button('Tạo lại cả 3 biến thể từ truyện',async()=>{ if (confirm('Tạo lại campaign và gỡ liên kết media cũ?')) await jobAction('regenerate-prompt'); }); regenerate.disabled = j.busy; pane.append(regenerate);
+  const regenerate = button('Tạo lại 3 biến thể có thoại',async()=>{ if (confirm('Tạo lại campaign và gỡ liên kết media cũ?')) await jobAction('regenerate-prompt'); }); regenerate.disabled = j.busy; pane.append(regenerate);
 }
 async function fileBase64(file) { return new Promise((resolve,reject)=>{ const reader = new FileReader(); reader.onload = ()=>resolve(String(reader.result).split(',')[1]); reader.onerror = ()=>reject(Error('Không đọc được file')); reader.readAsDataURL(file); }); }
 function uploadForm(kind,variant = 'A',index = 0) {
@@ -176,7 +193,7 @@ function renderMedia(pane) {
     if (m.scenes?.[i]) c.append(image(j,m.scenes[i],s.action)); else c.append(node('div','Chưa có ảnh gốc cho cảnh này','media-slot'));
     c.append(paragraph(s.action),promptBlock('Copy prompt tạo ảnh',s.imagePrompt),uploadForm('scene',v.id,i)); sceneGrid.append(c);
   }); pane.append(sceneGrid);
-  const audio = card('Voiceover · không bắt buộc'); audio.append(paragraph(v.narration),actions(copyButton('Copy lời đọc',v.narration)),uploadForm('audio',v.id));
+  const audio = card('Voiceover / thoại thu riêng · không bắt buộc'); audio.append(paragraph(v.narration),actions(copyButton('Copy lời đọc',v.narration)),uploadForm('audio',v.id));
   if (m.audio) { const player = node('audio'); player.controls = true; player.src = '/jobs/'+j.id+'/'+m.audio; audio.append(player); }
   audio.append(node('p','MP3/WAV/M4A · tối đa 20 MB, 120s. Khi dựng sẽ cắt/pad theo độ dài Reel; hãy nghe lại nhịp. Không có voiceover: video nháp dùng track im lặng.','hint')); pane.append(audio);
   const render = card('Dựng & nhận video'); render.append(paragraph('Animatic: 4 ảnh gốc, pan/zoom nhẹ, hard cut và caption trong vùng an toàn tương đối. Xuất H.264/AAC, 720×1280 hoặc 1280×720. Đây là bản nháp nhịp kể, không phải phim AI có diễn xuất.'));
@@ -215,27 +232,29 @@ function renderPublish(pane) {
   const save = node('button','Lưu checklist duyệt'); save.type = 'submit'; save.disabled = j.busy; form.append(save);
   form.onsubmit = async e=>{ e.preventDefault(); save.disabled = true; try { const f = new FormData(form); await jobAction('review',Object.fromEntries(Object.keys(reviewLabels).map(key=>[key,f.has(key)]))); tell('Đã lưu checklist duyệt.'); } catch(e) { fail(e); } finally { save.disabled = false; } }; pane.append(form);
   const publication = card('Xuất bản truyện & lấy link đích');
-  if (j.published) publication.append(callout('Part 1 đã được đăng và xác minh khi xuất bản.'),link(j.published,j.published,'safe-link',true),actions(copyButton('Copy link Part 1',j.published)));
+  if (j.published) publication.append(callout('Trang đọc đã được xác minh khi xuất bản.'),link(j.published,j.published,'safe-link',true),actions(copyButton('Copy link đích',j.published)));
+  else publication.append(paragraph('Đích CTA: Part '+(j.input?.landingPart || 1)+'. Chỉ cấp URL sau khi deploy và xác minh.'));
   if (j.checklist.blockers.length && j.status !== 'published') publication.append(list(j.checklist.blockers));
   if (!config.publishEnabled) publication.append(callout('Chưa bật deploy: cấu hình BLOG_DIR, BLOG_ORIGIN và BLOG_DEPLOY_CMD trong .env rồi khởi động lại. Bạn vẫn có thể tải Markdown và campaign pack để dùng ngoài.','warning'));
-  const publish = button(j.status === 'published'?'Đã đăng lên blog':'Seed → build → deploy → xác minh Part 1',async()=>{ if (confirm('Xuất bản truyện tiếng Anh lên '+config.blogOrigin+'?')) await jobAction('publish'); },'primary'); publish.disabled = j.busy || !j.checklist.canPublish || !config.publishEnabled || j.status === 'published';
+  const publish = button(j.status === 'published'?'Đã đăng lên blog':'Seed → build → deploy → xác minh trang đọc',async()=>{ if (confirm('Xuất bản truyện tiếng Anh lên '+config.blogOrigin+'?')) await jobAction('publish'); },'primary'); publish.disabled = j.busy || !j.checklist.canPublish || !config.publishEnabled || j.status === 'published';
   publication.append(actions(publish,download('Tải Markdown','/jobs/'+j.id+'/story.md'),download('Tải campaign pack','/jobs/'+j.id+'/pack.json')));
   publication.append(node('p','Studio không đăng Facebook. Chỉ gắn link sau khi landing đã live; không đề nghị độc giả click quảng cáo.','hint')); pane.append(publication);
   if (j.published) {
     const links = card('Link UTM & comment cho ba biến thể');
-    for (const [id,url] of Object.entries(j.trackedLinks)) links.append(details('Biến thể '+id,add(node('div'),node('div',url,'prompt'),actions(copyButton('Copy link UTM',url),copyButton('Copy comment',`Read Part 1 of this fictional story: ${url}`))),id === 'A'));
+    for (const [id,url] of Object.entries(j.trackedLinks)) links.append(details('Biến thể '+id,add(node('div'),node('div',url,'prompt'),actions(copyButton('Copy link UTM',url),copyButton('Copy comment',j.reelComments[id]))),id === 'A'));
     pane.append(links);
   }
 }
-const metricLabels = { views:'Lượt xem Reel',threeSecondViews:'Xem ≥3 giây',completedViews:'Xem hết',linkClicks:'Click link truyện',landingSessions:'Phiên vào Part 1',part2Readers:'Người đọc tiếp Part 2',pageviews:'Pageviews blog',revenue:'AdSense thực nhận (USD)',cost:'Chi phí sản xuất (USD)' };
+const baseMetricLabels = { views:'Lượt xem Reel',threeSecondViews:'Xem ≥3 giây',completedViews:'Xem hết',linkClicks:'Click link truyện',landingSessions:'Phiên vào trang đích',nextPartReaders:'Người đọc tiếp chương sau',pageviews:'Pageviews blog',revenue:'AdSense thực nhận (USD)',cost:'Chi phí sản xuất (USD)' };
 function renderPerformance(pane,edit) {
-  const j = currentJob;
+  const j = currentJob, landing = j.input?.landingPart || 1;
+  const metricLabels = { ...baseMetricLabels, landingSessions:'Phiên vào Part '+landing, nextPartReaders:'Người đọc tiếp Part '+(landing+1) };
   pane.append(callout('Nhập số liệu thực từ Meta / GA4 / AdSense trong cùng cửa sổ đo. UTM chỉ gắn nhãn link, Studio chưa tự thu analytics. Lịch ở đây là sổ kế hoạch, không phải lịch tự đăng Facebook.'));
   if (!j.published) pane.append(callout('Chưa có landing đã xác minh. Có thể xem biểu mẫu, nhưng chỉ lưu lịch khi truyện đã đăng và biến thể đã có video.','warning'));
   const form = node('form',undefined,'card stack'); form.append(node('h2',edit?'Cập nhật số liệu · '+edit.page:'Lịch phát hành & kết quả'));
   const select = node('select'); select.name = 'variant'; for (const id of ['A','B','C']) { const option = node('option','Biến thể '+id); option.value = id; select.append(option); } select.value = edit?.variant || variantId;
   const grid = node('div',undefined,'grid-2'); grid.append(labeled('Facebook Page',field('page',edit?.page)),labeled('Biến thể',select),labeled('Dự kiến đăng (giờ địa phương)',field('scheduledAt',edit?.scheduledAt?new Date(new Date(edit.scheduledAt).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'','datetime-local')),labeled('Link Reel đã đăng',field('postedUrl',edit?.postedUrl,'url'))); form.append(grid);
-  const metrics = node('div',undefined,'metric-grid'); for (const [key,label] of Object.entries(metricLabels)) { const input = field(key,edit?.metrics?.[key] || 0,'number'); input.min = '0'; input.step = ['revenue','cost'].includes(key)?'.01':'1'; metrics.append(labeled(label,input)); } form.append(metrics,labeled('Ghi chú · khoảng thời gian đo',textArea('note',edit?.note)));
+  const metrics = node('div',undefined,'metric-grid'); for (const [key,label] of Object.entries(metricLabels)) { const input = field(key,edit?.metrics?.[key] ?? (key === 'nextPartReaders' ? edit?.metrics?.part2Readers : undefined) ?? 0,'number'); input.min = '0'; input.step = ['revenue','cost'].includes(key)?'.01':'1'; metrics.append(labeled(label,input)); } form.append(metrics,labeled('Ghi chú · khoảng thời gian đo',textArea('note',edit?.note)));
   const submit = node('button',edit?'Cập nhật kết quả':'Lưu kế hoạch / kết quả','primary'); submit.type = 'submit'; submit.disabled = j.busy || !j.published; form.append(actions(submit,edit?button('Hủy chỉnh sửa',()=>{ pane.replaceChildren(); renderPerformance(pane); }):null));
   form.onsubmit = async e=>{
     e.preventDefault(); submit.disabled = true;
@@ -247,7 +266,7 @@ function renderPerformance(pane,edit) {
     const rates = d.summary || {}; record.append(node('div',`Views ${format(d.metrics.views)} · Click ${format(d.metrics.linkClicks)} · Pageviews ${format(d.metrics.pageviews)}`,'stat-line'));
     record.append(node('div',`Giữ 3s: ${rates.holdRate ?? '—'}% · Xem hết: ${rates.completionRate ?? '—'}% · Click/view: ${rates.clickRate ?? '—'}% · Đọc tiếp: ${rates.readThroughRate ?? '—'}%`,'stat-line'));
     record.append(node('div',`Page RPM: $${rates.rpm ?? '—'} · Thu − chi sản xuất: $${rates.profit ?? 0} (chưa trừ thuế/phí khác)`,'stat-line'));
-    record.append(actions(copyButton('Copy link theo Page',d.link),copyButton('Copy comment',`Read Part 1 of this fictional story: ${d.link}`),button('Cập nhật số liệu',()=>{ pane.replaceChildren(); renderPerformance(pane,d); pane.scrollIntoView({ block:'start' }); },'small'),d.postedUrl?link('Xem Reel ↗',d.postedUrl,'',true):null)); pane.append(record);
+    record.append(actions(copyButton('Copy link theo Page',d.link),copyButton('Copy comment',d.comment || `View full story here: ${d.link}`),button('Cập nhật số liệu',()=>{ pane.replaceChildren(); renderPerformance(pane,d); pane.scrollIntoView({ block:'start' }); },'small'),d.postedUrl?link('Xem Reel ↗',d.postedUrl,'',true):null)); pane.append(record);
   });
 }
 function updateBrief() {
@@ -257,14 +276,31 @@ function updateBrief() {
 }
 function initCreate() {
   const form = $('create-form');
-  function source(type) { form.elements.sourceType.value = type; const reel = type === 'reel'; $('source-text').setAttribute('aria-pressed',String(!reel)); $('source-reel').setAttribute('aria-pressed',String(reel)); $('url-field').hidden = !reel; form.elements.url.required = reel; form.elements.reference.required = !reel; form.elements.reference.minLength = reel?0:200; $('reference-label').textContent = reel?'Bổ sung truyện mẫu nếu có (ưu tiên hơn comment)':'Truyện mẫu / Part 1 *'; }
+  function updateLanding() {
+    const single = Number(form.elements.chapters.value) < 2;
+    form.elements.landingPart.options[1].disabled = single;
+    if (single) form.elements.landingPart.value = '1';
+    $('brief-landing').textContent = 'Part '+form.elements.landingPart.value;
+  }
+  function source(type) {
+    form.elements.sourceType.value = type;
+    const reel = type === 'reel';
+    $('source-text').setAttribute('aria-pressed',String(!reel)); $('source-reel').setAttribute('aria-pressed',String(reel));
+    $('url-field').hidden = !reel; form.elements.url.required = reel; form.elements.url.disabled = !reel;
+    $('source-story-field').hidden = !reel; form.elements.sourceStoryUrl.disabled = !reel;
+    $('source-options').open = !reel; form.elements.reference.required = !reel; form.elements.reference.minLength = reel?0:200;
+    $('reference-label').textContent = reel?'Mô tả Reel / truyện mẫu':'Truyện mẫu / Part 1 *';
+    form.elements.landingPart.value = reel?'2':'1'; updateLanding();
+  }
   $('source-text').onclick = ()=>source('text'); $('source-reel').onclick = ()=>source('reel');
-  $('reference').oninput = ()=>{ $('reference-count').textContent = format($('reference').value.length)+' / 80.000 ký tự · tối thiểu 200 khi dùng truyện mẫu'; };
-  ['chapters','words','duration'].forEach(id=>$(id).onchange = updateBrief); updateBrief();
+  $('landing-part').onchange = updateLanding;
+  source(form.elements.sourceType.value);
+  $('reference').oninput = ()=>{ $('reference-count').textContent = format($('reference').value.length)+' / 80.000 ký tự'; };
+  ['chapters','words','duration'].forEach(id=>$(id).onchange = ()=>{updateBrief();updateLanding();}); updateBrief();
   $('provider').onchange = ()=>{ const p = config.providers.find(p=>p.id === $('provider').value); $('provider-note').textContent = p.note+(p.defaultModel?' · '+p.defaultModel:''); }; $('provider').onchange();
   form.onsubmit = async e=>{
     e.preventDefault(); const b = $('create-submit'); b.disabled = true; b.textContent = 'Đang tạo dự án…';
-    try { const data = new FormData(form), input = Object.fromEntries(data); ['chapters','words','duration'].forEach(k=>input[k] = Number(input[k])); input.translate = data.has('translate'); input.rightsConfirmed = data.has('rightsConfirmed'); if (data.has('useCustomTemplates')) input.templateOverrides = JSON.parse(localStorage.getItem('drama-studio-templates-v1') || '{}'); const job = await api('/jobs',input); location.assign('/stories/'+job.id); } catch(e) { fail(e); } finally { b.disabled = false; b.textContent = 'Tạo truyện & bộ Reel ↗'; }
+    try { const data = new FormData(form), input = Object.fromEntries(data); ['chapters','words','duration','landingPart'].forEach(k=>input[k] = Number(input[k])); input.translate = data.has('translate'); input.rightsConfirmed = data.has('rightsConfirmed'); if (data.has('useCustomTemplates')) input.templateOverrides = JSON.parse(localStorage.getItem('drama-studio-templates-v1') || '{}'); const job = await api('/jobs',input); location.assign('/stories/'+job.id); } catch(e) { fail(e); } finally { b.disabled = false; b.textContent = 'Tạo truyện & bộ Reel ↗'; }
   };
 }
 async function initLibrary() {

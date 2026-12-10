@@ -1,0 +1,27 @@
+{
+  "video": "/Users/ac/workspace/videoStories/samples/facebook-1247119564644725.mp4",
+  "every": 0.25,
+  "track_format": "t cx cy spread cover",
+  "scenes": [
+    {
+      "id": "scene_01",
+      "shot": 12,
+      "start": 24.54,
+      "end": 25.04,
+      "frames": {
+        "start": "frames/scene_01_start.jpg",
+        "mid": "frames/scene_01_mid.jpg",
+        "end": "frames/scene_01_end.jpg",
+        "layer": "frames/scene_01_layer.png"
+      },
+      "measure": {
+        "ground": "#000000",
+        "cover": 0.0
+      },
+      "points": "frames/points/scene_01.json",
+      "track": [],
+      "motion": {},
+      "enter": "cut"
+    }
+  ]
+}

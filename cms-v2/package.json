@@ -1,0 +1,1 @@
+{"name":"drama-studio-v2","private":true,"version":"0.1.0","type":"module","scripts":{"build":"vite build --config vite.config.js","dev":"vite --config vite.config.js","start":"python3 app.py","test":"python3 -m unittest discover -s tests -v"},"dependencies":{"react":"^19.2.0","react-dom":"^19.2.0","@phosphor-icons/react":"^2.1.10"},"devDependencies":{"vite":"^6.4.1"}}

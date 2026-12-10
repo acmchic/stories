@@ -216,3 +216,19 @@ table.table { width: 100%; border-collapse: collapse; }
 /* ---------- login ---------- */
 .auth { min-height: 100vh; display: grid; place-items: center; background: var(--bg-soft); padding: 24px; }
 .auth .card { width: 100%; max-width: 360px; }
+
+/* ---------- tabs and chips (data-tabs / data-tab / data-panel, script in Layout) ---------- */
+.seg button { padding: 5px 12px; border-radius: 6px; color: var(--muted); font-weight: 500; font-size: 13px; background: none; border: 0; cursor: pointer; font-family: inherit; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; cursor: pointer; text-align: left; color: var(--text); font-family: inherit; max-width: 220px; }
+.chip:hover { border-color: var(--border-strong); }
+.chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.chip small { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.story-grid .tile { margin: 0; min-width: 0; }
+.story-grid img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 8px; background: var(--bg-soft); }
+.reading { max-width: 72ch; line-height: 1.7; white-space: pre-wrap; font-size: 15px; }
+.newbar { display: flex; gap: 8px; }
+.newbar .input { flex: 1; }

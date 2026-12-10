@@ -5,19 +5,8 @@ import Icon from '../components/Icon.astro';
 
 const { title, pretitle = '' } = Astro.props;
 const here = Astro.url.pathname;
-const user = Astro.locals.user;
-const nav = user?.role === 'worker'
-  ? [['/me', 'Việc của tôi', 'list-check']]
-  : [
-      ['/', 'Bảng việc', 'home'],
-      ['/stories/new', 'Viết truyện mới', 'sparkles'],
-      ['/stories', 'Truyện', 'book'],
-      ['/me', 'Việc của worker', 'list-check'],
-      ['/hooks', 'Hook', 'template'],
-      ['/pages', 'Pages & báo cáo', 'users'],
-    ];
-const active = (h: string) =>
-  h === '/' ? here === '/' : h === '/stories' ? here === '/stories' || /^\/stories\/\d+/.test(here) : here.startsWith(h);
+const nav = [['/', 'Truyện', 'book']];
+const active = (h: string) => h === '/' && (here === '/' || here.startsWith('/stories/'));
 ---
 <!doctype html>
 <html lang="vi">
@@ -34,12 +23,12 @@ const active = (h: string) =>
 <body>
   <div class="shell">
     <aside class="side">
-      <a href={user?.role === 'worker' ? '/me' : '/'} class="brand" style="text-decoration:none"><span class="brand-mark"><Icon name="book" /></span> Story CMS</a>
+      <a href="/" class="brand" style="text-decoration:none"><span class="brand-mark"><Icon name="book" /></span> Story CMS</a>
       {nav.map(([h, label, icon]) => (
         <a class={`nav-link ${active(h) ? 'active' : ''}`} href={h}><Icon name={icon} /> {label}</a>
       ))}
       <div class="side-foot">
-        <span class="truncate">{user?.name}</span>
+        <span class="truncate">Admin</span>
         <span class="row nowrap" style="gap:2px">
           <button type="button" class="btn btn-ghost btn-sm btn-icon" data-theme-toggle title="Sáng / tối"><Icon name="moon" /></button>
           <a href="/logout" class="btn btn-ghost btn-sm btn-icon" title="Đăng xuất"><Icon name="logout" /></a>
@@ -85,6 +74,22 @@ const active = (h: string) =>
       b.classList.add('copied');
       b.textContent = 'Đã copy ✓';
       setTimeout(() => { b.innerHTML = html; b.classList.remove('copied'); }, 1500);
+    });
+
+    // Tabs: <div data-tabs="name" data-default="x"> with buttons [data-tab=x] and panels [data-panel=x]; groups can nest.
+    // The "main" group remembers its tab in the URL hash, so a form posted with action="#x" comes back on the same tab.
+    document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((g) => {
+      const own = (el: Element) => el.parentElement?.closest('[data-tabs]') === g;
+      const btns = [...g.querySelectorAll<HTMLElement>('[data-tab]')].filter((b) => b.closest('[data-tabs]') === g);
+      const panels = [...g.querySelectorAll<HTMLElement>('[data-panel]')].filter(own);
+      const show = (k: string) => {
+        btns.forEach((b) => b.classList.toggle('on', b.dataset.tab === k));
+        panels.forEach((p) => (p.hidden = p.dataset.panel !== k));
+        if (g.dataset.tabs === 'main') history.replaceState(null, '', `#${k}`);
+      };
+      btns.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab!)));
+      const hash = g.dataset.tabs === 'main' ? location.hash.slice(1) : '';
+      show(btns.some((b) => b.dataset.tab === hash) ? hash : g.dataset.default || btns[0]?.dataset.tab || '');
     });
 
     // Slow forms (blog build): disable the button and show progress text

@@ -1,0 +1,41 @@
+{
+  "version": 4,
+  "source": {
+    "path": "facebook-1247119564644725.mp4",
+    "duration": 25.042,
+    "size": [
+      1080,
+      1920
+    ],
+    "fps": 24.0
+  },
+  "rounds": [
+    [
+      "overview"
+    ]
+  ],
+  "shots_estimate": {
+    "answer": 12,
+    "range": [
+      11,
+      12
+    ]
+  },
+  "detail": [
+    "kf_01",
+    "kf_02"
+  ],
+  "detail_for": [
+    62,
+    113,
+    177,
+    241,
+    287,
+    344,
+    393,
+    429,
+    471,
+    525,
+    589
+  ]
+}

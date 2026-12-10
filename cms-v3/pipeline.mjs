@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { codexText } from './codex.mjs';
-import { readChapters } from './chapters.mjs';
+import { collectReelText, hasSourceText } from './lib/reel-source.mjs';
+import { buildDialoguePrompts, dialogueContract } from './lib/dialogue.mjs';
 import { discloseStory, discloseCreative, publishingControls } from './lib/disclosure.mjs';
 import { GUARDRAILS, resolveTemplates, TEMPLATE_VERSION } from './lib/templates.mjs';
 import { validateChapter, validateStory, validateCampaign, timingGrid, clipGrid } from './lib/domain.mjs';
@@ -43,10 +44,9 @@ export async function writer(provider, instruction, data, options = {}) {
 export function preflight(input) {
   const key = { gemini:'GEMINI_API_KEY', openai:'OPENAI_API_KEY', claude:'ANTHROPIC_API_KEY', grok:'XAI_API_KEY' }[input.provider];
   if (key && !process.env[key]) throw new Error(`Chưa cấu hình ${key}. Chọn Codex nếu đã đăng nhập ChatGPT CLI.`);
-  if (input.sourceType === 'reel' && input.provider !== 'codex' && !process.env.GEMINI_API_KEY) throw new Error('Phân tích video cần GEMINI_API_KEY hoặc chế độ Codex; có thể dùng truyện mẫu trực tiếp.');
 }
 async function checkedCall(job, key, data, validate, options = {}) {
-  const template = job.templates[key].text;
+  const template = job.templates[key].text + (key === 'campaign' ? '\n\n' + dialogueContract : '');
   let error;
   for (let i = 0; i < 2; i++) {
     let result;
@@ -66,36 +66,78 @@ async function stage(job, save, text, progress) {
   job.events ||= []; job.events.push({ at:new Date().toISOString(), text }); job.events = job.events.slice(-70);
   await save();
 }
+const reelArgs = ['--ignore-config','--no-playlist','--socket-timeout','12','--retries','1','--extractor-retries','1'];
+const maxReelBytes = 14_000_000;
+export async function prepareReel(job, dir, save, { execute = exec, analyze = analyzeReel, read } = {}) {
+  const opts = { cwd:dir, timeout:120_000, maxBuffer:12*1024*1024 };
+  await stage(job,save,'Đang đọc mô tả, bình luận công khai và bài dẫn link',4);
+  if (!job.sourceIntake) {
+    let meta = {}, metadataAvailable = false;
+    for (const commentArgs of [['--get-comments','--extractor-args','facebook:max_comments=20'],[]]) {
+      try {
+        const { stdout } = await execute('yt-dlp',[...reelArgs,...commentArgs,'--skip-download','--dump-single-json','--',job.url],opts);
+        meta = JSON.parse(stdout); metadataAvailable = true; break;
+      } catch { /* Retry without comments if the extractor was blocked. */ }
+    }
+    const bundle = await collectReelText(meta,job.input,read);
+    job.sourceCaption = bundle.caption;
+    job.sourceText = job.input.reference || bundle.pages.map(p=>p.text).join('\n\n').slice(0,39000);
+    job.sourcePages = bundle.pages.map(p=>p.url);
+    job.referenceLink = bundle.linked?.url || bundle.candidates[0]?.url || '';
+    job.sourceIntake = { metadataAvailable, commentsAvailable:bundle.commentsAvailable, duration:Number(meta.duration) || null,
+      candidates:bundle.candidates, linkedKind:bundle.linked?.kind || '', warnings:bundle.warnings };
+    if (!metadataAvailable) job.sourceIntake.warnings.unshift('Không lấy được metadata Reel công khai.');
+    await save();
+  }
+
+  let visionWarning = '';
+  if (job.provider !== 'codex' && !process.env.GEMINI_API_KEY) {
+    visionWarning = 'Chưa bật thị giác cho model này (cần GEMINI_API_KEY hoặc chọn Codex).';
+  } else {
+    await stage(job,save,'Đang phân tích nhịp hook và khung hình nguồn',8);
+    const video = path.join(dir,'source.mp4');
+    try {
+      if (job.sourceIntake.duration > 180) throw new Error('Reel vượt 180 giây');
+      if (!await stat(video).catch(()=>null)) {
+        await execute('yt-dlp',[...reelArgs,'-f','best[height<=720][ext=mp4]/best[ext=mp4]','--max-filesize','14M','--match-filters','duration <= 180','-o','source.mp4','--',job.url],opts);
+      }
+      let duration;
+      try {
+        if ((await stat(video)).size > maxReelBytes) throw new Error('Reel vượt giới hạn dung lượng');
+        const { stdout } = await execute('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=index:format=duration','-of','json','source.mp4'],opts);
+        const probe = JSON.parse(stdout);
+        duration = Number(probe.format?.duration);
+        if (!probe.streams?.length || !(duration > 0 && duration <= 180)) throw new Error('Video nguồn không hợp lệ hoặc vượt 180 giây');
+      } catch (error) { await rm(video,{force:true}); throw error; }
+      job.evidence = await analyze(job.provider,dir,duration,job.sourceCaption);
+      job.frames = [];
+      for (const sec of [...new Set(job.evidence.seconds || [])].slice(0,3)) {
+        if (!Number.isFinite(sec) || sec < 0 || sec >= duration) continue;
+        const file = `frame-${job.frames.length+1}.jpg`;
+        try { await execute('ffmpeg',['-nostdin','-y','-ss',String(sec),'-i','source.mp4','-frames:v','1',file],opts); job.frames.push(file); }
+        catch { /* A display thumbnail is optional; do not discard the evidence. */ }
+      }
+    } catch { visionWarning = 'Không tải hoặc phân tích được video nguồn trong giới hạn hỗ trợ (180 giây / 14 MB).'; }
+  }
+  job.sourceMode = job.evidence ? 'visual' : 'text-only';
+  job.sourceWarnings = [...job.sourceIntake.warnings,...(visionWarning?[visionWarning]:[])];
+  if (!job.evidence && !hasSourceText(job.sourceCaption,job.sourceText)) {
+    if (!job.sourceIntake.metadataAvailable) delete job.sourceIntake; // Fresh metadata attempt on retry.
+    await save();
+    throw new Error('Chưa đủ nguồn để viết. Thử lại khi Reel công khai, hoặc tạo dự án mới với link bài truyện hay phần truyện mẫu (ít nhất 200 ký tự).');
+  }
+  job.sourceRead = true; await save();
+}
+
 export async function produce(job, dir, save) {
   const input = job.input;
   preflight(input);
   job.templates ||= resolveTemplates(input.templateOverrides);
   job.templateVersion ||= TEMPLATE_VERSION;
-  let reference = input.reference;
-  if (input.sourceType === 'reel' && !job.sourceRead) {
-    await stage(job,save,'Đang đọc reel công khai và nguồn truyện',4);
-    const opts = { cwd:dir, timeout:180_000, maxBuffer:12*1024*1024 };
-    const { stdout } = await exec('yt-dlp', ['--ignore-config','--no-playlist','--get-comments','--extractor-args','facebook:max_comments=20','--dump-single-json','-f','best[height<=720][ext=mp4]/best[ext=mp4]','--max-filesize','14M','--no-simulate','-o','source.mp4','--',job.url],opts);
-    const meta = JSON.parse(stdout);
-    if ((await stat(path.join(dir,'source.mp4'))).size > 14_000_000) throw new Error('Video nguồn vượt 14 MB; hãy dán truyện mẫu trực tiếp.');
-    const comments = meta.comments || [];
-    job.referenceLink = comments.map(c => c.text || '').join('\n').match(/https?:\/\/[^\s<>]+/)?.[0] || '';
-    const pages = !reference && job.referenceLink ? await readChapters(job.referenceLink).catch(() => []) : [];
-    job.sourcePages = pages.map(p => p.url);
-    job.sourceCaption = String(meta.description || '').slice(0,6000);
-    await stage(job,save,'Đang phân tích nhịp hook và khung hình nguồn',8);
-    job.evidence = await analyzeReel(job.provider,dir,Number(meta.duration),job.sourceCaption);
-    job.frames = [];
-    for (const sec of [...new Set(job.evidence.seconds || [])].slice(0,3)) {
-      if (!Number.isFinite(sec) || sec < 0 || sec >= meta.duration) continue;
-      const file = `frame-${job.frames.length+1}.jpg`;
-      await exec('ffmpeg',['-nostdin','-y','-ss',String(sec),'-i','source.mp4','-frames:v','1',file],opts); job.frames.push(file);
-    }
-    job.sourceText = reference || pages.map(p => p.text).join('\n\n').slice(0,80000);
-    job.sourceRead = true; await save();
-  }
-  reference ||= job.sourceText;
-  const brief = { reference:reference || '', evidence:job.evidence || null, caption:job.sourceCaption || '', creativeDirection:input.brief, chapterCount:job.chapters, targetWords:input.words };
+  if (input.sourceType === 'reel' && !job.sourceRead) await prepareReel(job,dir,save);
+  const reference = input.reference || job.sourceText;
+  const brief = { reference:reference || '', evidence:job.evidence || null, caption:job.sourceCaption || '', sourceMode:job.sourceMode || input.sourceType,
+    creativeDirection:input.brief, chapterCount:job.chapters, targetWords:input.words };
   if (!job.blueprint) {
     await stage(job,save,'Đang phân tích mẫu, chọn premise và khóa story bible',12);
     job.blueprint = await checkedCall(job,'blueprint',brief,b => {
@@ -106,7 +148,7 @@ export async function produce(job, dir, save) {
   const b = job.blueprint;
   job.story ||= { title:b.title, description:b.description, genre:b.genre, chapters:[] };
   for (let i = job.story.chapters.length; i < job.chapters; i++) {
-    const data = { bible:b.bible, outline:b.outline, currentPart:i+1, targetWords:input.words, finalPart:i === job.chapters-1,
+    const data = { bible:b.bible, outline:b.outline, currentPart:i+1, targetWords:input.words, landingPart:input.landingPart || 1, finalPart:i === job.chapters-1,
       priorContinuity:job.story.chapters.map(c => c.continuity || { summary:c.body.slice(-2500) }), previousEnding:job.story.chapters.at(-1)?.body.slice(-1800) || '' };
     await stage(job,save,`Đang viết chương ${i+1}/${job.chapters}`,18+Math.round(i/job.chapters*47));
     const min = Math.max(200,Math.floor(input.words*.65));
@@ -163,14 +205,21 @@ export async function produce(job, dir, save) {
 export async function createCampaign(job, save = async()=>{}) {
   const duration = job.input?.duration || 15;
   job.campaignDraft ||= { cover:'', variants:[] };
+  // Older in-flight drafts lack dialogue; regenerate those variants instead of copying silent prompts.
+  job.campaignDraft.variants = job.campaignDraft.variants.filter(v=>v.dialogue?.length);
+  const videoOptions = { duration, aspect:job.input?.aspect, videoTool:job.input?.videoTool };
   for (const id of ['A','B','C']) {
     if (job.campaignDraft.variants.some(v=>v.id === id)) continue;
     job.stage = `Đang viết hook, storyboard và prompt biến thể ${id} (${['A','B','C'].indexOf(id)+1}/3)`;
     await save();
     const creative = await checkedCall(job,'campaign',{ story:job.story, bible:job.blueprint?.bible,
-      requestedVariantIds:[id], duration, aspect:job.input?.aspect || '9:16', targetTool:job.input?.videoTool || 'seedance', shotTimings:timingGrid(duration),
+      requestedVariantIds:[id], landingPart:job.input?.landingPart || 1, duration, aspect:job.input?.aspect || '9:16', targetTool:job.input?.videoTool || 'seedance', shotTimings:timingGrid(duration),
       generationSegments:clipGrid(duration), narrationWordBudget:Math.floor(duration*2), sourceForScenes:'ONLY Part 1 of the NEW story, never the reference reel',
-      editorFeedback:job.campaignFeedback || [],previousAngles:job.campaignDraft.variants.map(v=>({ id:v.id,angle:v.angle,hook:v.hook })) },c => validateCampaign(c,job.story,duration,[id]));
+      editorFeedback:job.campaignFeedback || [],previousAngles:job.campaignDraft.variants.map(v=>({ id:v.id,angle:v.angle,hook:v.hook })) },c => {
+        if (!Array.isArray(c?.variants) || c.variants.length !== 1 || !Array.isArray(c.variants[0]?.shots) || c.variants[0].shots.some(s=>!s)) throw new Error('Thiếu storyboard cho prompt có thoại');
+        c.variants.forEach(v=>buildDialoguePrompts(v,videoOptions));
+        validateCampaign(c,job.story,duration,[id]);
+      });
     job.campaignDraft.cover ||= creative.cover;
     job.campaignDraft.variants.push(creative.variants[0]);
     await save();
@@ -183,14 +232,15 @@ export async function createCampaign(job, save = async()=>{}) {
 }
 export async function auditCampaign(job) {
   discloseStory(job.story); discloseCreative(job.creative);
-  return checkedCall(job,'audit',{ story:job.story,creative:job.creative,publishingControls,originalityChanges:job.blueprint?.originalityChanges,reference:job.input?.reference?.slice(0,12000) || job.sourceText?.slice(0,12000) },a => {
+  return checkedCall(job,'audit',{ story:job.story,creative:job.creative,publishingControls,landingPart:job.input?.landingPart || 1,originalityChanges:job.blueprint?.originalityChanges,reference:job.input?.reference?.slice(0,12000) || job.sourceText?.slice(0,12000),referenceCaption:job.sourceCaption?.slice(0,20000) },a => {
     if (typeof a.passed !== 'boolean' || !Array.isArray(a.issues) || a.issues.some(i => !['blocker','warning'].includes(i.severity) || !i.detail)) throw new Error('Kết quả kiểm duyệt không hợp lệ');
   });
 }
 export async function regenerateReelPrompt(job, save = async()=>{}) {
   job.templates ||= resolveTemplates(job.input?.templateOverrides);
   job.campaignFeedback ||= job.audit?.issues || [];
-  const creative = job.pendingCreative || await createCampaign(job,save);
+  const pending = job.pendingCreative;
+  const creative = pending?.variants?.length && pending.variants.every(v=>v.dialogue?.length) ? pending : await createCampaign(job,save);
   job.pendingCreative = creative; await save();
   const audit = await auditCampaign({ ...job,creative });
   delete job.pendingCreative; delete job.campaignFeedback;
