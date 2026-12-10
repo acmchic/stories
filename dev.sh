@@ -3,6 +3,7 @@
 #   ./dev.sh          CMS http://localhost:4400 , blog http://localhost:4321 (+ worker đọc link Facebook nếu có)
 #   ./dev.sh blog     chỉ blog
 #   ./dev.sh cms      chỉ CMS (+ worker)
+#   ./dev.sh v3       Drama Studio v3 http://127.0.0.1:4411
 # Ctrl+C dừng tất cả. Bản dev dùng cms/data và blog/ của repo này; bản prod (deploy.sh) chạy ở thư mục riêng.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -11,6 +12,12 @@ pick_node
 echo "Node $(node -v) ($NODE_BIN)"
 
 WHAT="${1:-all}"
+if [ "$WHAT" = v3 ] || [ "$WHAT" = studio ]; then
+  ensure_deps "$ROOT/cms-v3"
+  if [ ! -f "$ROOT/cms-v3/.env" ]; then cp "$ROOT/cms-v3/.env.example" "$ROOT/cms-v3/.env"; fi
+  cd "$ROOT/cms-v3"
+  exec node --env-file-if-exists=.env server.mjs
+fi
 BLOG_PORT="${BLOG_PORT:-4321}"
 CMS_PORT="${CMS_PORT:-4400}"
 

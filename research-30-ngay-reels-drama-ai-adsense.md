@@ -1,3 +1,5 @@
+> **Cập nhật kiểm chứng 09/12/2026:** Đọc [playbook và nguồn chính thức mới](cms-v3/research/PLAYBOOK.md) trước khi áp dụng bài này. Chưa xác minh được giới hạn “mọi Page chỉ có 2 link/tháng”; AdSense không cấm chung traffic Facebook organic. Các phát biểu về RPM, giới hạn link và traffic arbitrage bên dưới là ghi chép nghiên cứu cũ, không phải quy tắc đã được xác nhận.
+
 # Nghiên cứu 30 ngày (03/11 – 03/12/2026): Reels drama AI trên Facebook + blog AdSense
 
 ## Tóm tắt nhanh

@@ -1,0 +1,22 @@
+{
+  "name": "drama-studio-v3",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser.mjs",
+    "check": "node --check server.mjs && node --check pipeline.mjs && node --check studio.js",
+    "doctor": "node --env-file-if-exists=.env doctor.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  }
+}

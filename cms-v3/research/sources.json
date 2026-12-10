@@ -1,0 +1,72 @@
+[
+  {
+    "tool": "runway",
+    "url": "https://docs.dev.runwayml.com/guides/models/",
+    "finalUrl": "https://docs.dev.runwayml.com/guides/models/",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "luma",
+    "url": "https://docs.lumalabs.ai/docs/video-generation",
+    "finalUrl": "https://docs.lumalabs.ai/docs/video-generation",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "google-veo",
+    "url": "https://ai.google.dev/gemini-api/docs/video",
+    "finalUrl": "https://aistudio.google.com/docs/video",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "elevenlabs",
+    "url": "https://elevenlabs.io/docs/overview/capabilities/text-to-speech",
+    "finalUrl": "https://elevenlabs.io/docs/overview/capabilities/text-to-speech",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "capcut",
+    "url": "https://www.capcut.com/tools/ai-video-generator",
+    "finalUrl": "https://www.capcut.com/tools/ai-video-generator",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "kling",
+    "url": "https://klingai.com/global/",
+    "finalUrl": "https://kling.ai/",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "adsense",
+    "url": "https://support.google.com/adsense/answer/48182?hl=en",
+    "finalUrl": "https://support.google.com/adsense/answer/48182?hl=en",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "google-publisher",
+    "url": "https://support.google.com/publisherpolicies/answer/10502938?hl=en",
+    "finalUrl": "https://support.google.com/publisherpolicies/answer/10502938?hl=en",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "meta-original",
+    "url": "https://about.fb.com/news/2026/03/rewarding-original-creators-on-facebook/",
+    "finalUrl": "https://about.fb.com/news/2026/03/rewarding-original-creators-on-facebook/",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  },
+  {
+    "tool": "seedance",
+    "url": "https://seed.bytedance.com/en/seedance2_0",
+    "finalUrl": "https://seed.bytedance.com/en/seedance2_0",
+    "status": 200,
+    "checkedAt": "2026-12-09"
+  }
+]

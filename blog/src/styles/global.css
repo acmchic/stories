@@ -176,3 +176,6 @@ h1 { font: 700 1.75rem/1.2 Georgia, 'Iowan Old Style', serif; margin: 0 0 8px; l
 @media (min-width: 1024px) {
   .cards.grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Visible before reading: fictional drama is entertainment, not a news report. */
+.fiction-label { color: var(--muted); border-left: 3px solid var(--line); padding: 4px 0 4px 12px; margin: 0 0 16px; font: 500 .78rem/1.5 system-ui, sans-serif; }

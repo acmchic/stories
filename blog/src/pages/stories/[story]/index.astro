@@ -23,6 +23,7 @@ const jsonLd = [{
 <Base title={story.data.title} description={story.data.description} image={story.data.cover} jsonLd={jsonLd}>
   <p class="kicker">{story.data.genre}</p>
   <h1>{story.data.title}</h1>
+  <p class="fiction-label">Fictional drama · Characters and events are invented.</p>
   <p class="meta">{parts.length} parts · {readMinutes(totalWords)} min total</p>
   <div class="cover">
     <Image src={story.data.cover} alt={story.data.title} widths={[400, 680, 1000]} sizes="(min-width: 720px) 644px, 100vw" loading="eager" fetchpriority="high" format="webp" quality={70} />

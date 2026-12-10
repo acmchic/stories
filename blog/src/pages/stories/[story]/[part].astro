@@ -71,6 +71,7 @@ const jsonLd = [
   <article>
     <p class="kicker"><a href={storyUrl(story.id)}>{story.data.title}</a></p>
     <h1>Part {n}: {part.data.title}</h1>
+    <p class="fiction-label">Fictional drama · Characters and events are invented.</p>
     <p class="meta">Part {n} of {total} · {readMinutes(part.data.words)} min read</p>
     <ChapterSheet story={story} parts={parts} current={n} />
 

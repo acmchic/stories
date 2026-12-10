@@ -1,6 +1,7 @@
 # Stories: blog + CMS
 
 - `blog/`: blog truyện tĩnh (Astro). Prod: Cloudflare Workers tại https://story.teebravo.com
+- `cms-v3/`: Drama Studio độc lập — truyện mẫu → truyện gốc → 3 hook/storyboard → media → duyệt/đăng → đo chuyển đổi. Chạy `./dev.sh v3`, mở http://127.0.0.1:4411. Xem [hướng dẫn Studio](cms-v3/README.md).
 - `cms/`: CMS (Astro server + SQLite). Prod: chạy nền trên Mac, mở qua Cloudflare Tunnel tại https://cms.teebravo.com
 
 Cần Node >= 22.23.4 (`brew install node@22`). Script tự tìm Node đúng bản, kể cả khi ServBay đứng trước trong PATH.
